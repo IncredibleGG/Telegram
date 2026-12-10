@@ -7134,6 +7134,34 @@ public class LaunchActivity extends BasePermissionsActivity implements INavigati
         } catch (Throwable ignore) {}
     }
 
+    /**
+     * LuminaGram: the vault gate in onResume finishes this instance, and finish() never runs
+     * onSaveInstanceState, which is the only place the login steps are written to disk (and only
+     * for the top fragment). Write the login progress now, wherever LoginActivity sits in the
+     * stacks, so the instance started after unlocking resumes on the same step (code, e-mail,
+     * 2FA password, ...) instead of starting over. Runs after the cover is drawn and the door /
+     * decoy is started: the vault is not loosened. Same file and data LoginActivity.saveSelfArgs
+     * always writes. Never throws.
+     */
+    private void luminaSaveLoginBeforeGate() {
+        try {
+            INavigationLayout[] layouts = {layersActionBarLayout, rightActionBarLayout, actionBarLayout};
+            for (INavigationLayout layout : layouts) {
+                if (layout == null || layout.getFragmentStack() == null) {
+                    continue;
+                }
+                List<BaseFragment> stack = layout.getFragmentStack();
+                for (int i = stack.size() - 1; i >= 0; i--) {
+                    BaseFragment fragment = stack.get(i);
+                    if (fragment instanceof LoginActivity) {
+                        fragment.saveSelfArgs(new Bundle());
+                        return;
+                    }
+                }
+            }
+        } catch (Throwable ignore) {}
+    }
+
     // LuminaGram: true while the opaque vault-gate cover is drawn over this window.
     private boolean luminaGateCovered;
     private Drawable luminaGateCoverPrevForeground;
@@ -7497,6 +7525,7 @@ public class LaunchActivity extends BasePermissionsActivity implements INavigati
                 // Cover first: this instance is going away, nothing of it should be drawn.
                 setLuminaGateCover(true);
                 if (startLuminaDecoy()) {
+                    luminaSaveLoginBeforeGate(); // LuminaGram
                     finish();
                     return;
                 }

@@ -301,7 +301,34 @@ public final class LuminaDuress {
                 }
             }
         }
+        clearLoginProgress();
         return accounts;
+    }
+
+    /**
+     * Drop any half-done login that LoginActivity left on disk ("logininfo2", and "logininfo2_N" for
+     * an added account): the typed phone number, a pending code step, and leftovers older builds
+     * wrote for change-email / change-phone. A duress logout leaves no login traces, and the next
+     * login starts clean. Only files that hold something are touched, so no empty prefs file is
+     * created. Never throws.
+     */
+    private static void clearLoginProgress() {
+        try {
+            Context context = ApplicationLoader.applicationContext;
+            if (context == null) {
+                return;
+            }
+            for (int a = -1; a < UserConfig.MAX_ACCOUNT_COUNT; a++) {
+                try {
+                    SharedPreferences preferences = context.getSharedPreferences(a < 0 ? "logininfo2" : "logininfo2_" + a, Context.MODE_PRIVATE);
+                    if (!preferences.getAll().isEmpty()) {
+                        preferences.edit().clear().commit();
+                    }
+                } catch (Throwable ignore) {
+                }
+            }
+        } catch (Throwable ignore) {
+        }
     }
 
     /**

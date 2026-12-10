@@ -738,19 +738,23 @@ public class LoginActivity extends BaseFragment implements NotificationCenter.No
                     clearCurrentState();
                 }
             } else if (currentViewNum == VIEW_PASSWORD) {
-                LoginActivityPasswordView view = (LoginActivityPasswordView) views[VIEW_PASSWORD];
-                if (view.currentPassword == null) {
+                // LuminaGram: check the saved params, not the view (only restored further down)
+                if (!luminaSavedPasswordOk(savedInstanceState, "passview_params", null)) {
                     currentViewNum = VIEW_PHONE_INPUT;
                     savedInstanceState = null;
                     clearCurrentState();
                 }
             } else if (currentViewNum == VIEW_RECOVER) {
-                LoginActivityRecoverView view = (LoginActivityRecoverView) views[VIEW_RECOVER];
-                if (view.passwordString == null) {
+                // LuminaGram: check the saved params, not the view (only restored further down)
+                if (!luminaSavedPasswordOk(savedInstanceState, "recoveryview_params", "email_unconfirmed_pattern")) {
                     currentViewNum = VIEW_PHONE_INPUT;
                     savedInstanceState = null;
                     clearCurrentState();
                 }
+            } else if (currentViewNum == VIEW_PAY) {
+                // LuminaGram: the pay step keeps no state (it would come back as an empty page with
+                // a spinning button): resume on the saved phone number, Next leads back to it.
+                currentViewNum = VIEW_PHONE_INPUT;
             }
         }
 
@@ -823,12 +827,17 @@ public class LoginActivity extends BaseFragment implements NotificationCenter.No
         for (int a = 0; a < views.length; a++) {
             SlideView v = views[a];
             if (savedInstanceState != null) {
-                if (a >= VIEW_CODE_MESSAGE && a <= VIEW_CODE_CALL) {
-                    if (a == currentViewNum) {
+                try { // LuminaGram: a saved step that cannot be restored must not crash every launch
+                    if (a >= VIEW_CODE_MESSAGE && a <= VIEW_CODE_CALL) {
+                        if (a == currentViewNum) {
+                            v.restoreStateParams(savedInstanceState);
+                        }
+                    } else {
                         v.restoreStateParams(savedInstanceState);
                     }
-                } else {
-                    v.restoreStateParams(savedInstanceState);
+                } catch (Throwable t) {
+                    FileLog.e(t);
+                    clearCurrentState();
                 }
             }
             if (currentViewNum == a) {
@@ -1061,6 +1070,27 @@ public class LoginActivity extends BaseFragment implements NotificationCenter.No
             FileLog.e(e);
         }
         return null;
+    }
+
+    /**
+     * LuminaGram: whether a saved 2FA step (VIEW_PASSWORD / VIEW_RECOVER) can be restored: its
+     * params hold the account.Password as hex (written by saveStateParams), which must parse,
+     * plus {@code requiredKey} when given. Anything else keeps upstream's reset to the phone page.
+     */
+    private static boolean luminaSavedPasswordOk(Bundle saved, String key, String requiredKey) {
+        try {
+            Bundle params = saved != null ? saved.getBundle(key) : null;
+            String hex = params != null ? params.getString("password") : null;
+            if (TextUtils.isEmpty(hex) || requiredKey != null && params.getString(requiredKey) == null) {
+                return false;
+            }
+            SerializedData data = new SerializedData(Utilities.hexToBytes(hex));
+            TL_account.Password password = TL_account.Password.TLdeserialize(data, data.readInt32(false), false);
+            data.cleanup();
+            return password != null;
+        } catch (Throwable t) {
+            return false;
+        }
     }
 
     private void clearCurrentState() {
@@ -1610,6 +1640,13 @@ public class LoginActivity extends BaseFragment implements NotificationCenter.No
 
     @Override
     public void saveSelfArgs(Bundle outState) {
+        // LuminaGram: only a login is ever restored (createView reads logininfo2 in MODE_LOGIN
+        // only); change-email / change-phone / cancel-deletion progress written here was never
+        // cleared and resurfaced on the next login. And no views yet means nothing to save: do
+        // not wipe the saved step with an empty phone page.
+        if (activityMode != MODE_LOGIN || views[currentViewNum] == null) {
+            return;
+        }
         try {
             Bundle bundle = new Bundle();
             bundle.putInt("currentViewNum", currentViewNum);
