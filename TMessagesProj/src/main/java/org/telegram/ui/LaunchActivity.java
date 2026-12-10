@@ -470,6 +470,9 @@ public class LaunchActivity extends BasePermissionsActivity implements INavigati
         ApplicationLoader.postInitApplication();
         AndroidUtilities.checkDisplaySize(this, getResources().getConfiguration());
         currentAccount = UserConfig.selectedAccount;
+        if (UserConfig.getInstance(currentAccount).isClientActivated()) {
+            luminaClearStaleLoginProgress(currentAccount); // LuminaGram
+        }
         if (BuildVars.DEBUG_VERSION || BuildVars.DEBUG_PRIVATE_VERSION) {
             registerDebugThemeReceiver();
         }
@@ -7110,6 +7113,16 @@ public class LaunchActivity extends BasePermissionsActivity implements INavigati
     // LuminaGram: onUserLeaveHint was called since the last onResume (see onUserLeaveHint,
     // onPictureInPictureModeChanged and luminaRelockOnLauncherIntent).
     private boolean luminaUserLeaveHint;
+    // LuminaGram: system PiP was entered since the last onResume (see
+    // luminaRelockOnLauncherIntent).
+    private boolean luminaInPip;
+    // LuminaGram: the next system PiP was asked for from inside the unlocked app (the player's
+    // own PiP button, see enterPictureInPictureMode), not entered on the way out of the app. Only
+    // valid for a short while after the request, and used up by onPictureInPictureModeChanged.
+    private boolean luminaPipFromApp;
+    private long luminaPipFromAppTime;
+    // LuminaGram: true while onPictureInPictureRequested runs (the system asks for PiP).
+    private boolean luminaPipSystemRequest;
 
     /**
      * LuminaGram: a tap on the launcher icon (directly, or forwarded by the disguise trampoline
@@ -7119,16 +7132,20 @@ public class LaunchActivity extends BasePermissionsActivity implements INavigati
      * use their own actions and are not affected. Never throws.
      *
      * Only when the user actually left: a leave hint since the last onResume (Home, or the
-     * disguise trampoline started on top of this activity), or this activity is stopped. A
-     * MAIN + LAUNCHER intent delivered while the user is inside the unlocked app (the self-updater
-     * notification's "open app" intent, LuminaUpdateService.openAppIntent) is not a launcher tap
-     * and must not throw the user out to the door.
+     * disguise trampoline started on top of this activity), this activity is stopped, or it is
+     * (or was, since the last onResume) in system PiP: the PiP window floats over Home / another
+     * app, this activity is only paused there (isStarted stays true), and no leave hint comes for
+     * a PiP from the player's own button or the Android 12+ auto-enter. A MAIN + LAUNCHER intent
+     * delivered while the user is inside the unlocked app (the self-updater notification's "open
+     * app" intent, LuminaUpdateService.openAppIntent) is not a launcher tap and must not throw
+     * the user out to the door.
      */
     private void luminaRelockOnLauncherIntent(Intent intent) {
         try {
             if (intent != null && Intent.ACTION_MAIN.equals(intent.getAction())
                     && intent.hasCategory(Intent.CATEGORY_LAUNCHER)
-                    && (luminaUserLeaveHint || !isStarted)) {
+                    && (luminaUserLeaveHint || !isStarted || luminaInPip
+                        || AndroidUtilities.isInPictureInPictureMode(this))) {
                 org.telegram.messenger.LuminaDecoy.relock();
             }
         } catch (Throwable ignore) {}
@@ -7159,6 +7176,30 @@ public class LaunchActivity extends BasePermissionsActivity implements INavigati
                     }
                 }
             }
+        } catch (Throwable ignore) {}
+    }
+
+    /**
+     * LuminaGram: the first-account login file ("logininfo2"; an added account uses
+     * "logininfo2_N") can only hold a real, half-done login while no account is signed in. Older
+     * builds also wrote change-email / change-phone progress there from inside the signed-in app;
+     * it was never cleared and came back on the login screen after the last account logged out
+     * (an e-mail step without a phone number). Drop it whenever the app starts signed in. Off the
+     * main thread; only a file that holds something is touched. Never throws.
+     */
+    private static void luminaClearStaleLoginProgress(int account) {
+        try {
+            Utilities.globalQueue.postRunnable(() -> {
+                try {
+                    if (!UserConfig.getInstance(account).isClientActivated()) {
+                        return;
+                    }
+                    SharedPreferences preferences = ApplicationLoader.applicationContext.getSharedPreferences("logininfo2", Context.MODE_PRIVATE);
+                    if (!preferences.getAll().isEmpty()) {
+                        preferences.edit().clear().commit();
+                    }
+                } catch (Throwable ignore) {}
+            });
         } catch (Throwable ignore) {}
     }
 
@@ -7242,8 +7283,38 @@ public class LaunchActivity extends BasePermissionsActivity implements INavigati
 
     @Override
     public boolean onPictureInPictureRequested() {
-        PipCoordinator.getInstance().onPictureInPictureRequested();
+        // LuminaGram: a PiP entered from here is the system's request, not the in-app PiP button
+        // (see enterPictureInPictureMode).
+        luminaPipSystemRequest = true;
+        try {
+            PipCoordinator.getInstance().onPictureInPictureRequested();
+        } finally {
+            luminaPipSystemRequest = false;
+        }
         return super.onPictureInPictureRequested();
+    }
+
+    /**
+     * LuminaGram: every explicit system-PiP entry of this activity comes through here (utils.pip
+     * SystemHost: the player's own PiP button, and before Android 12 also the leave hint and a
+     * system request). Remember whether it was asked for from inside the unlocked app (no leave
+     * hint, no system request: the button), so onPictureInPictureModeChanged can tell it from
+     * leaving the app. The Android 12+ auto-enter never comes here and counts as leaving.
+     */
+    @RequiresApi(api = Build.VERSION_CODES.O)
+    @Override
+    public boolean enterPictureInPictureMode(@NonNull PictureInPictureParams params) {
+        luminaPipFromApp = !luminaUserLeaveHint && !luminaPipSystemRequest;
+        luminaPipFromAppTime = SystemClock.elapsedRealtime();
+        boolean entered = false;
+        try {
+            entered = super.enterPictureInPictureMode(params);
+        } finally {
+            if (!entered) {
+                luminaPipFromApp = false;
+            }
+        }
+        return entered;
     }
 
     @Override
@@ -7257,12 +7328,38 @@ public class LaunchActivity extends BasePermissionsActivity implements INavigati
     public void onPictureInPictureModeChanged(boolean isInPictureInPictureMode, @NonNull Configuration newConfig) {
         super.onPictureInPictureModeChanged(isInPictureInPictureMode, newConfig);
         PipCoordinator.getInstance().onPictureInPictureModeChanged(isInPictureInPictureMode);
-        // LuminaGram: system PiP entered while leaving the app (Home / gesture, see
-        // onUserLeaveHint) only pauses this activity, so onStop does not re-arm the vault; do it
-        // here so expanding the PiP window goes through the door again, as before. A PiP started
-        // from the player's own PiP button (no leave hint) keeps the session, also as before.
-        if (isInPictureInPictureMode && luminaUserLeaveHint) {
-            try { org.telegram.messenger.LuminaDecoy.relock(); } catch (Throwable ignore) {}
+        // LuminaGram: system PiP only pauses this activity, so onStop does not re-arm the vault;
+        // do it here so expanding the PiP window goes through the door. Every PiP entered on the
+        // way out counts: Home / gesture with a leave hint (before Android 12), the Android 12+
+        // auto-enter (no onUserLeaveHint, no enterPictureInPictureMode call), a system request.
+        // Only a PiP asked for from inside the unlocked app just before (the player's own PiP
+        // button, luminaPipFromApp) keeps the session, as before; a launcher tap while it floats
+        // still re-arms the vault (luminaInPip, see luminaRelockOnLauncherIntent).
+        if (isInPictureInPictureMode) {
+            luminaInPip = true;
+            final boolean pipFromApp = luminaPipFromApp
+                    && SystemClock.elapsedRealtime() - luminaPipFromAppTime < 5000;
+            luminaPipFromApp = false;
+            if (luminaUserLeaveHint || !pipFromApp) {
+                try { org.telegram.messenger.LuminaDecoy.relock(); } catch (Throwable ignore) {}
+            }
+        } else {
+            // Back to full screen while this activity is still resumed (it may not have been
+            // paused for the PiP at all): no onResume follows, so run the onResume gate here when
+            // the vault is armed. Not when it is stopped (the PiP was closed), paused (onResume
+            // gates) or already on its way out (onResume gated first).
+            try {
+                if (isStarted && isResumed && !isFinishing() && !luminaDecoyFinished
+                        && org.telegram.messenger.LuminaDecoy.shouldGate(this)) {
+                    setLuminaGateCover(true);
+                    if (startLuminaDecoy()) {
+                        luminaSaveLoginBeforeGate();
+                        finish();
+                    } else {
+                        setLuminaGateCover(false); // fail-open, as in onResume
+                    }
+                }
+            } catch (Throwable ignore) {}
         }
 
         if (!isInPictureInPictureMode && !isStarted) {
@@ -7474,8 +7571,9 @@ public class LaunchActivity extends BasePermissionsActivity implements INavigati
         // threw away the screen they were on (logging in again looped back to the door after every
         // permission prompt). Leaving the app for real (Home, Recents, another app, screen off)
         // always reaches onStop, which re-arms the vault. The one way out that does not stop this
-        // activity is system picture-in-picture entered on the way out: the flag below lets
-        // onPictureInPictureModeChanged re-arm the vault for that case, as this method used to.
+        // activity is system picture-in-picture entered on the way out: onPictureInPictureModeChanged
+        // re-arms the vault for that case (this flag, or any PiP not asked for from inside the
+        // app: the Android 12+ auto-enter does not call this method at all).
         luminaUserLeaveHint = true;
         PipCoordinator.getInstance().onUserLeaveHint();
         for (Runnable callback : onUserLeaveHintListeners) {
@@ -7517,6 +7615,7 @@ public class LaunchActivity extends BasePermissionsActivity implements INavigati
     protected void onResume() {
         super.onResume();
         luminaUserLeaveHint = false;
+        luminaInPip = false;
         // LuminaGram: LaunchActivity is singleTask, so returning from background delivers
         // onResume (NOT onCreate) - the onCreate decoy gate is bypassed on warm re-entry.
         // Re-check here so the disguise/vault re-arms on EVERY entry, not just cold start.

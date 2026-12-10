@@ -1657,6 +1657,9 @@ public class LoginActivity extends BaseFragment implements NotificationCenter.No
                     v.saveStateParams(bundle);
                 }
             }
+            // LuminaGram: never write the typed 2FA password to disk. The step itself still
+            // resumes (passview_params), with an empty password field.
+            bundle.remove("passview_code");
             SharedPreferences preferences = ApplicationLoader.applicationContext.getSharedPreferences("logininfo2" + (newAccount ? "_" + currentAccount : ""), Context.MODE_PRIVATE);
             SharedPreferences.Editor editor = preferences.edit();
             editor.clear();
