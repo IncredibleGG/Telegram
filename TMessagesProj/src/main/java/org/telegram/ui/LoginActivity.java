@@ -738,15 +738,19 @@ public class LoginActivity extends BaseFragment implements NotificationCenter.No
                     clearCurrentState();
                 }
             } else if (currentViewNum == VIEW_PASSWORD) {
-                // LuminaGram: check the saved params, not the view (only restored further down)
-                if (!luminaSavedPasswordOk(savedInstanceState, "passview_params", null)) {
+                // LuminaGram: check the saved params, not the view (only restored further down),
+                // and give up after a day like the code steps above (luminaSavedStepExpired)
+                if (!luminaSavedPasswordOk(savedInstanceState, "passview_params", null)
+                        || luminaSavedStepExpired(savedInstanceState)) {
                     currentViewNum = VIEW_PHONE_INPUT;
                     savedInstanceState = null;
                     clearCurrentState();
                 }
             } else if (currentViewNum == VIEW_RECOVER) {
-                // LuminaGram: check the saved params, not the view (only restored further down)
-                if (!luminaSavedPasswordOk(savedInstanceState, "recoveryview_params", "email_unconfirmed_pattern")) {
+                // LuminaGram: check the saved params, not the view (only restored further down),
+                // and give up after a day like the code steps above (luminaSavedStepExpired)
+                if (!luminaSavedPasswordOk(savedInstanceState, "recoveryview_params", "email_unconfirmed_pattern")
+                        || luminaSavedStepExpired(savedInstanceState)) {
                     currentViewNum = VIEW_PHONE_INPUT;
                     savedInstanceState = null;
                     clearCurrentState();
@@ -755,6 +759,10 @@ public class LoginActivity extends BaseFragment implements NotificationCenter.No
                 // LuminaGram: the pay step keeps no state (it would come back as an empty page with
                 // a spinning button): resume on the saved phone number, Next leads back to it.
                 currentViewNum = VIEW_PHONE_INPUT;
+            }
+            // LuminaGram: a restored 2FA step keeps the time it was first reached (saveSelfArgs)
+            if (savedInstanceState != null && luminaIsTwoFaStep(currentViewNum)) {
+                luminaTwoFaSince = luminaSavedStepSince(savedInstanceState);
             }
         }
 
@@ -838,6 +846,17 @@ public class LoginActivity extends BaseFragment implements NotificationCenter.No
                 } catch (Throwable t) {
                     FileLog.e(t);
                     clearCurrentState();
+                    if (a == currentViewNum) {
+                        // LuminaGram: the step about to be shown is only half restored. Start
+                        // over on the phone page, like the invalid-state branches above: run the
+                        // loop again without saved state (the pages passed so far are hidden).
+                        currentViewNum = VIEW_PHONE_INPUT;
+                        savedInstanceState = null;
+                        restoringState = false;
+                        luminaTwoFaSince = 0;
+                        a = -1;
+                        continue;
+                    }
                 }
             }
             if (currentViewNum == a) {
@@ -1041,6 +1060,12 @@ public class LoginActivity extends BaseFragment implements NotificationCenter.No
             for (Map.Entry<String, ?> entry : params.entrySet()) {
                 String key = entry.getKey();
                 Object value = entry.getValue();
+                if ("passview_code".equals(key)) {
+                    // LuminaGram: a typed 2FA password left on disk by 1.6.x. Never pre-fill it
+                    // (the password step resumes now) and drop it from the file.
+                    preferences.edit().remove(key).apply();
+                    continue;
+                }
                 String[] args = key.split("_\\|_");
                 if (args.length == 1) {
                     if (value instanceof String) {
@@ -1091,6 +1116,34 @@ public class LoginActivity extends BaseFragment implements NotificationCenter.No
         } catch (Throwable t) {
             return false;
         }
+    }
+
+    // LuminaGram: when the current 2FA step was first reached (unix seconds, 0 = not stamped
+    // yet), written by saveSelfArgs and read back by createView.
+    private int luminaTwoFaSince;
+
+    /** LuminaGram: the 2FA part of a login: password, e-mail recovery, reset wait, new password. */
+    private static boolean luminaIsTwoFaStep(int viewNum) {
+        return viewNum >= VIEW_PASSWORD && viewNum <= VIEW_NEW_PASSWORD_STAGE_2;
+    }
+
+    /**
+     * LuminaGram: when a saved 2FA step was first reached: the stamp saveSelfArgs writes, else
+     * the code step's "open" time saved along with it, else 0.
+     */
+    private static int luminaSavedStepSince(Bundle saved) {
+        int since = saved.getInt("lumina_2fa_since", 0);
+        return since != 0 ? since : saved.getInt("open", 0);
+    }
+
+    /**
+     * LuminaGram: a saved 2FA step resumes for a day, like the code steps; no time at all counts
+     * as expired (upstream never resumed these steps). Keeps an abandoned add-account login
+     * (logininfo2_N) from reopening on an old number's 2FA page weeks later.
+     */
+    private static boolean luminaSavedStepExpired(Bundle saved) {
+        int since = luminaSavedStepSince(saved);
+        return since == 0 || Math.abs(System.currentTimeMillis() / 1000 - since) >= 24 * 60 * 60;
     }
 
     private void clearCurrentState() {
@@ -1660,6 +1713,34 @@ public class LoginActivity extends BaseFragment implements NotificationCenter.No
             // LuminaGram: never write the typed 2FA password to disk. The step itself still
             // resumes (passview_params), with an empty password field.
             bundle.remove("passview_code");
+            // LuminaGram: nor the new 2FA password of an e-mail recovery. Stage 2 holds it (and
+            // cannot finish without it), so save stage 2 as stage 1: after a round trip the new
+            // password is typed again. Stage 1's own params (e-mail code, password settings) stay;
+            // taken from stage 2's, minus the password, if stage 1 has none.
+            if (currentViewNum == VIEW_NEW_PASSWORD_STAGE_2) {
+                Bundle stage2 = bundle.getBundle("recoveryview_params1");
+                bundle.remove("recoveryview_params1");
+                if (bundle.getBundle("recoveryview_params0") == null && stage2 != null) {
+                    Bundle stage1 = new Bundle(stage2);
+                    stage1.remove("new_password");
+                    bundle.putBundle("recoveryview_params0", stage1);
+                }
+                bundle.putInt("currentViewNum", VIEW_NEW_PASSWORD_STAGE_1);
+            }
+            // LuminaGram: stamp when the 2FA part was first reached (kept across saves and round
+            // trips; the code step's "open" time when that is saved too), so createView can let
+            // a saved 2FA step expire after a day like the code steps.
+            if (luminaIsTwoFaStep(currentViewNum)) {
+                if (luminaTwoFaSince == 0) {
+                    luminaTwoFaSince = luminaSavedStepSince(bundle);
+                    if (luminaTwoFaSince == 0) {
+                        luminaTwoFaSince = (int) (System.currentTimeMillis() / 1000);
+                    }
+                }
+                bundle.putInt("lumina_2fa_since", luminaTwoFaSince);
+            } else {
+                luminaTwoFaSince = 0;
+            }
             SharedPreferences preferences = ApplicationLoader.applicationContext.getSharedPreferences("logininfo2" + (newAccount ? "_" + currentAccount : ""), Context.MODE_PRIVATE);
             SharedPreferences.Editor editor = preferences.edit();
             editor.clear();

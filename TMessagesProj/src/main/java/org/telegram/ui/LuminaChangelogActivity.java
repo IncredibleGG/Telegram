@@ -42,9 +42,9 @@ public class LuminaChangelogActivity extends BaseFragment {
             "Security update: now based on Telegram 13.4.6 with FFmpeg 9.1, including the fix for specially crafted voice messages and the later media hardening",
             "Fixed a loop where, after a duress logout with the vault on, logging in again kept sending you back to the vault door",
             "If you leave the app in the middle of logging in (to read a code or copy your two-step verification password), you come back to the same step after the vault",
-            "Returning from picture-in-picture after you leave the app while a video plays now goes through the vault too, like every other way back in; picture-in-picture started with the player's own button still doesn't lock, as before",
+            "Returning from picture-in-picture after you leave the app while a video plays now goes through the vault too, like every other way back in",
             "The duress code settings now warn when no passcode lock is set, with a button to set one up",
-            "LuminaGram settings are regrouped into Translation & voice, Privacy & security, Chats & appearance, Tools and Updates; the old Interface page's options are now under Chats, Chat list and Appearance",
+            "LuminaGram settings are regrouped into Translation & voice, Privacy & security, Chats & appearance, Tools and Updates; the old Interface page's options are now under Chats, Chat list and Appearance, and the profile photo date option is under Privacy",
         }},
         {"1.3.8", 7030, new String[]{
             "Translating text inside an image is now a button in the photo viewer, no longer hidden in the menu",
