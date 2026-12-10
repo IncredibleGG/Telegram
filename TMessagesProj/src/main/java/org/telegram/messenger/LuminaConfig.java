@@ -68,7 +68,9 @@ public class LuminaConfig {
     // ---- Input row / composer (Batch 3) ----
     // Free-form boolean prefs read directly via getBoolean(...) at their call sites (same
     // literal-key pattern as disableLinkPreview / confirmSendVoiceVideo), so no cached field is
-    // required. All default false = current stock behavior; each is opt-in from LuminaInterfaceActivity:
+    // required. All default false = current stock behavior; each is opt-in from the Chats page
+    // (LuminaChatActivity, "Input row" group), except disableThanosDelete, which is opt-in from the
+    // Appearance page (LuminaAppearanceActivity, "Message display" group):
     //   "hideVoiceButton"      #10 hide the voice/video record button (ChatActivityEnterView)
     //   "hideSendAsButton"     #10 hide the send-as / post-as-channel button (ChatActivityEnterView)
     //   "disableThanosDelete"  #10 disable the "dust" delete animation (gated in ChatActivity)

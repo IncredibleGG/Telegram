@@ -11,8 +11,10 @@ import org.telegram.messenger.FileLoader;
 import org.telegram.messenger.LocaleController;
 import org.telegram.messenger.LuminaConfig;
 import org.telegram.messenger.LuminaLocale;
+import org.telegram.messenger.LuminaOtpGuard;
 import org.telegram.messenger.LuminaSessionGuard;
 import org.telegram.messenger.MessagesController;
+import org.telegram.messenger.NotificationCenter;
 import org.telegram.messenger.R;
 import org.telegram.messenger.UserConfig;
 import org.telegram.messenger.Utilities;
@@ -32,6 +34,13 @@ import java.util.ArrayList;
 /**
  * LuminaSecurityActivity — anti-censorship security tools.
  *
+ * Groups, top to bottom: Login guard (session guard + login-code guard) / Scam protection
+ * (link safety, crypto paste guard, scam keywords, homoglyph names, file masquerade) /
+ * Message widgets / Panic wipe (last, so the destructive action is never the first row).
+ * The login-code guard, link safety, crypto paste guard and scam keyword rows moved here from
+ * LuminaPrivacyActivity; screenshot detection moved to LuminaPrivacyActivity. Keys, defaults and
+ * side effects are unchanged.
+ *
  * Panic wipe (Kaboom): one tap logs out every account (server + local) and erases
  * local chats and cached media, then returns to the login screen.
  *
@@ -49,12 +58,17 @@ import java.util.ArrayList;
 public class LuminaSecurityActivity extends BaseFragment {
 
     private static final int ID_PANIC_WIPE = 1;
-    private static final int ID_SCREENSHOT_DETECTION = 5;
+    // 5 (screenshot detection) moved to LuminaPrivacyActivity.
     private static final int ID_SESSION_GUARD = 6;
     private static final int ID_SESSION_GUARD_CHECK = 7;
     private static final int ID_HOMOGLYPH_WARN = 8;
     private static final int ID_FILE_GUARD = 9;
     private static final int ID_MESSAGE_WIDGETS = 10;
+    // Moved in from LuminaPrivacyActivity (same keys / defaults)
+    private static final int ID_LINK_SAFETY = 11;   // linkSafetyCheck (def false)
+    private static final int ID_CRYPTO_GUARD = 12;  // cryptoClipboardGuard (def false)
+    private static final int ID_SCAM_KEYWORD = 13;  // scamKeywordWarning (def false)
+    private static final int ID_OTP_GUARD = 14;     // otpGuardEnabled via LuminaOtpGuard (def true)
 
     private UniversalRecyclerView listView;
 
@@ -85,16 +99,7 @@ public class LuminaSecurityActivity extends BaseFragment {
     }
 
     private void fillItems(ArrayList<UItem> items, UniversalAdapter adapter) {
-        items.add(UItem.asHeader(LuminaLocale.getString(R.string.LuminaSecurityPanicHeader)));
-        items.add(UItem.asButton(ID_PANIC_WIPE, LuminaLocale.getString(R.string.LuminaSecurityPanicWipe)).red());
-        items.add(UItem.asShadow(LuminaLocale.getString(R.string.LuminaSecurityPanicWipeInfo)));
-
         // App disguise and the fake-crash duress code live in LuminaDisguiseActivity.
-
-        items.add(UItem.asHeader(LuminaLocale.getString(R.string.LuminaSecurityDetectionHeader)));
-        items.add(UItem.asSwitch(ID_SCREENSHOT_DETECTION, LuminaLocale.getString(R.string.LuminaScreenshotDetection))
-                .setChecked(LuminaConfig.getBoolean("screenshotDetection", false)));
-        items.add(UItem.asShadow(LuminaLocale.getString(R.string.LuminaScreenshotDetectionInfo)));
 
         // Login guard: diff the account's authorization list against the locally stored one
         // and alert on anything new. Terminating is always the user's own tap.
@@ -103,8 +108,21 @@ public class LuminaSecurityActivity extends BaseFragment {
                 .setChecked(LuminaSessionGuard.isEnabled()));
         items.add(UItem.asButton(ID_SESSION_GUARD_CHECK, LuminaLocale.getString(R.string.LuminaSessionGuardCheckNow)));
         items.add(UItem.asShadow(LuminaLocale.getString(R.string.LuminaSessionGuardInfo)));
+        items.add(UItem.asSwitch(ID_OTP_GUARD, LuminaLocale.getString(R.string.LuminaOtpGuard))
+                .setChecked(LuminaOtpGuard.isEnabled()));
+        items.add(UItem.asShadow(LuminaLocale.getString(R.string.LuminaOtpGuardInfo)));
 
         items.add(UItem.asHeader(LuminaLocale.getString(R.string.LuminaAntiScamHeader)));
+        items.add(UItem.asSwitch(ID_LINK_SAFETY, LuminaLocale.getString(R.string.LuminaPrivacyLinkSafety))
+                .setChecked(LuminaConfig.getBoolean("linkSafetyCheck", false)));
+        items.add(UItem.asShadow(LuminaLocale.getString(R.string.LuminaPrivacyLinkSafetyInfo)
+                + "\n" + LuminaLocale.getString(R.string.LuminaPrivacyLinkSafetyShortLinkInfo)));
+        items.add(UItem.asSwitch(ID_CRYPTO_GUARD, LuminaLocale.getString(R.string.LuminaPrivacyCryptoClipboardGuard))
+                .setChecked(LuminaConfig.getBoolean("cryptoClipboardGuard", false)));
+        items.add(UItem.asShadow(LuminaLocale.getString(R.string.LuminaPrivacyCryptoClipboardGuardInfo)));
+        items.add(UItem.asSwitch(ID_SCAM_KEYWORD, LuminaLocale.getString(R.string.LuminaPrivacyScamKeywordWarning))
+                .setChecked(LuminaConfig.getBoolean("scamKeywordWarning", false)));
+        items.add(UItem.asShadow(LuminaLocale.getString(R.string.LuminaPrivacyScamKeywordWarningInfo)));
         items.add(UItem.asSwitch(ID_HOMOGLYPH_WARN, LuminaLocale.getString(R.string.LuminaHomoglyphWarn))
                 .setChecked(LuminaConfig.homoglyphWarn));
         items.add(UItem.asShadow(LuminaLocale.getString(R.string.LuminaHomoglyphWarnInfo)));
@@ -118,15 +136,36 @@ public class LuminaSecurityActivity extends BaseFragment {
         items.add(UItem.asSwitch(ID_MESSAGE_WIDGETS, LuminaLocale.getString(R.string.LuminaMessageWidgets))
                 .setChecked(LuminaConfig.messageWidgetsEnabled));
         items.add(UItem.asShadow(LuminaLocale.getString(R.string.LuminaMessageWidgetsInfo)));
+
+        // Destructive action last; the tap still goes through showPanicConfirm().
+        items.add(UItem.asHeader(LuminaLocale.getString(R.string.LuminaSecurityPanicHeader)));
+        items.add(UItem.asButton(ID_PANIC_WIPE, LuminaLocale.getString(R.string.LuminaSecurityPanicWipe)).red());
+        items.add(UItem.asShadow(LuminaLocale.getString(R.string.LuminaSecurityPanicWipeInfo)));
     }
 
     private void onClick(UItem item, View view, int position, float x, float y) {
+        // Rows that moved in from LuminaPrivacyActivity keep that page's mainUserInfoChanged post.
+        boolean postUserInfoChanged = false;
         switch (item.id) {
             case ID_PANIC_WIPE:
                 showPanicConfirm();
                 break;
-            case ID_SCREENSHOT_DETECTION:
-                LuminaConfig.putBoolean("screenshotDetection", !LuminaConfig.getBoolean("screenshotDetection", false));
+            case ID_LINK_SAFETY:
+                LuminaConfig.putBoolean("linkSafetyCheck", !LuminaConfig.getBoolean("linkSafetyCheck", false));
+                postUserInfoChanged = true;
+                break;
+            case ID_CRYPTO_GUARD:
+                LuminaConfig.putBoolean("cryptoClipboardGuard", !LuminaConfig.getBoolean("cryptoClipboardGuard", false));
+                postUserInfoChanged = true;
+                break;
+            case ID_SCAM_KEYWORD:
+                LuminaConfig.putBoolean("scamKeywordWarning", !LuminaConfig.getBoolean("scamKeywordWarning", false));
+                postUserInfoChanged = true;
+                break;
+            case ID_OTP_GUARD:
+                // Default ON: this is a protection, not a preference. Off is opt-out.
+                LuminaOtpGuard.setEnabled(!LuminaOtpGuard.isEnabled());
+                postUserInfoChanged = true;
                 break;
             case ID_SESSION_GUARD:
                 LuminaSessionGuard.setEnabled(!LuminaSessionGuard.isEnabled());
@@ -146,6 +185,9 @@ public class LuminaSecurityActivity extends BaseFragment {
         }
         if (listView != null && listView.adapter != null) {
             listView.adapter.update(true);
+        }
+        if (postUserInfoChanged) {
+            getNotificationCenter().postNotificationName(NotificationCenter.mainUserInfoChanged);
         }
     }
 

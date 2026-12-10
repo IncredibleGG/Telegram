@@ -42,6 +42,10 @@ import java.util.Locale;
  * The actual recolor happens inside {@link Theme#getColor(int)} (accent) and the font
  * swap inside {@link AndroidUtilities#getTypeface(String)} — both keyed off static
  * fields refreshed by {@link LuminaConfig#applyAppearance()}.
+ *
+ * Also hosts display rows that used to live elsewhere (keys, defaults and side effects
+ * unchanged): systemEmoji (Font &amp; emoji), saveStickers (Stickers), timeWithSeconds,
+ * disableNumberRounding and disableThanosDelete (Message display).
  */
 public class LuminaAppearanceActivity extends BaseFragment {
 
@@ -56,6 +60,12 @@ public class LuminaAppearanceActivity extends BaseFragment {
     private static final int ITEM_HIDE_REACTIONS = 9;
     private static final int ITEM_WIDE_CHANNEL_POSTS = 10;
     private static final int ITEM_APP_ICON = 11;
+    // Rows moved in from the Chats / Interface pages (keys and defaults unchanged).
+    private static final int ITEM_SAVE_STICKERS = 12;
+    private static final int ITEM_SYSTEM_EMOJI = 13;
+    private static final int ITEM_TIME_SECONDS = 14;
+    private static final int ITEM_EXACT_NUMBERS = 15;
+    private static final int ITEM_NO_THANOS = 16;
 
     // Sticker render scale (percent); read in ChatMessageCell's sticker layout branch. 100 = unchanged.
     private static final String KEY_STICKER_SCALE = "stickerScale";
@@ -146,15 +156,22 @@ public class LuminaAppearanceActivity extends BaseFragment {
         }
         items.add(UItem.asShadow(LuminaLocale.getString(R.string.LuminaAppearanceColorsInfo)));
 
-        items.add(UItem.asHeader(LuminaLocale.getString(R.string.LuminaAppearanceFontHeader)));
+        items.add(UItem.asHeader(LuminaLocale.getString(R.string.LuminaAppearanceFontEmojiHeader)));
         items.add(UItem.asButton(ITEM_FONT, LuminaLocale.getString(R.string.LuminaAppearanceFont), fontValueText()));
         items.add(UItem.asShadow(LuminaLocale.getString(R.string.LuminaAppearanceFontInfo)));
+        items.add(UItem.asSwitch(ITEM_SYSTEM_EMOJI, LuminaLocale.getString(R.string.LuminaInterfaceSystemEmoji))
+                .setChecked(LuminaConfig.getBoolean("systemEmoji", false)));
+        items.add(UItem.asShadow(LuminaLocale.getString(R.string.LuminaInterfaceSystemEmojiInfo)));
 
         // Launcher icon picker (Batch 8 #24): reuses the existing alternate-icon aliases.
-        items.add(UItem.asHeader(LuminaLocale.getString(R.string.LuminaAppIconTitle)));
+        // No header: it would only repeat the row's own label.
         items.add(UItem.asButton(ITEM_APP_ICON, LuminaLocale.getString(R.string.LuminaAppIconTitle)));
         items.add(UItem.asShadow(LuminaLocale.getString(R.string.LuminaAppIconInfo)));
 
+        items.add(UItem.asHeader(LuminaLocale.getString(R.string.LuminaAppearanceStickersHeader)));
+        items.add(UItem.asSwitch(ITEM_SAVE_STICKERS, LuminaLocale.getString(R.string.LuminaSaveStickers))
+                .setChecked(LuminaConfig.getBoolean("saveStickers", true)));
+        // Sub-header inside the stickers block (same nesting as the disguise page's vault mode).
         items.add(UItem.asHeader(LuminaLocale.getString(R.string.LuminaAppearanceStickerSizeHeader)));
         int stickerScale = LuminaConfig.getInt(KEY_STICKER_SCALE, 100);
         items.add(UItem.asRadio(ITEM_STICKER_SIZE_75, stickerScaleLabel(75)).setChecked(stickerScale == 75));
@@ -163,11 +180,19 @@ public class LuminaAppearanceActivity extends BaseFragment {
         items.add(UItem.asRadio(ITEM_STICKER_SIZE_150, stickerScaleLabel(150)).setChecked(stickerScale == 150));
         items.add(UItem.asShadow(LuminaLocale.getString(R.string.LuminaAppearanceStickerSizeInfo)));
 
-        items.add(UItem.asHeader(LuminaLocale.getString(R.string.LuminaBubbleHeader)));
+        items.add(UItem.asHeader(LuminaLocale.getString(R.string.LuminaMessageDisplayHeader)));
         items.add(UItem.asSwitch(ITEM_HIDE_REACTIONS, LuminaLocale.getString(R.string.LuminaHideReactions)).setChecked(LuminaConfig.hideReactions));
         items.add(UItem.asShadow(LuminaLocale.getString(R.string.LuminaHideReactionsInfo)));
         items.add(UItem.asSwitch(ITEM_WIDE_CHANNEL_POSTS, LuminaLocale.getString(R.string.LuminaWideChannelPosts)).setChecked(LuminaConfig.wideChannelPosts));
         items.add(UItem.asShadow(LuminaLocale.getString(R.string.LuminaWideChannelPostsInfo)));
+        items.add(UItem.asSwitch(ITEM_TIME_SECONDS, LuminaLocale.getString(R.string.LuminaTimeWithSeconds))
+                .setChecked(LuminaConfig.getBoolean("timeWithSeconds", false)));
+        items.add(UItem.asSwitch(ITEM_EXACT_NUMBERS, LuminaLocale.getString(R.string.LuminaInterfaceExactNumbers))
+                .setChecked(LuminaConfig.getBoolean("disableNumberRounding", false)));
+        items.add(UItem.asShadow(LuminaLocale.getString(R.string.LuminaInterfaceExactNumbersInfo)));
+        items.add(UItem.asSwitch(ITEM_NO_THANOS, LuminaLocale.getString(R.string.LuminaDisableThanosDelete))
+                .setChecked(LuminaConfig.getBoolean("disableThanosDelete", false)));
+        items.add(UItem.asShadow(LuminaLocale.getString(R.string.LuminaDisableThanosDeleteInfo)));
     }
 
     private void onClick(UItem item, View view, int position, float x, float y) {
@@ -209,6 +234,31 @@ public class LuminaAppearanceActivity extends BaseFragment {
                 break;
             case ITEM_WIDE_CHANNEL_POSTS:
                 LuminaConfig.toggleWideChannelPosts();
+                update();
+                break;
+            // --- moved from the Chats page (same writes + notifications as there) ---
+            case ITEM_SAVE_STICKERS:
+                LuminaConfig.putBoolean("saveStickers", !LuminaConfig.getBoolean("saveStickers", true));
+                update();
+                getNotificationCenter().postNotificationName(NotificationCenter.mainUserInfoChanged);
+                break;
+            case ITEM_TIME_SECONDS:
+                LuminaConfig.putBoolean("timeWithSeconds", !LuminaConfig.getBoolean("timeWithSeconds", false));
+                LocaleController.getInstance().recreateFormatters();
+                update();
+                getNotificationCenter().postNotificationName(NotificationCenter.mainUserInfoChanged);
+                break;
+            // --- moved from the Interface page (same writes as there) ---
+            case ITEM_SYSTEM_EMOJI:
+                LuminaConfig.putBoolean("systemEmoji", !LuminaConfig.getBoolean("systemEmoji", false));
+                update();
+                break;
+            case ITEM_EXACT_NUMBERS:
+                LuminaConfig.putBoolean("disableNumberRounding", !LuminaConfig.getBoolean("disableNumberRounding", false));
+                update();
+                break;
+            case ITEM_NO_THANOS:
+                LuminaConfig.putBoolean("disableThanosDelete", !LuminaConfig.getBoolean("disableThanosDelete", false));
                 update();
                 break;
         }

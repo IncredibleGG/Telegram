@@ -138,8 +138,7 @@ public class LuminaVoiceToTextActivity extends BaseFragment {
     }
 
     private void fillItems(ArrayList<UItem> items, UniversalAdapter adapter) {
-        // ---- Enable ----
-        items.add(UItem.asHeader(LuminaLocale.getString(R.string.LuminaVoiceToTextTitle)));
+        // ---- Enable ---- (no header: it would only repeat the page title)
         items.add(UItem.asSwitch(ITEM_ENABLE, LuminaLocale.getString(R.string.LuminaSttEnable))
                 .setChecked(LuminaConfig.getBoolean(KEY_ENABLED, true)));
         items.add(UItem.asShadow(null));

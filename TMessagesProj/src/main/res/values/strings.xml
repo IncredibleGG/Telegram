@@ -11532,7 +11532,7 @@
     <string name="LuminaOnboardingGotIt">Got it</string>
     <string name="LuminaGramChatList">Chat list</string>
     <string name="LuminaHideTabs">Hide folder tabs</string>
-    <string name="LuminaHideStories">Hide stories</string>
+    <string name="LuminaHideStories">Hide stories bar</string>
     <!-- LuminaGram stories kill switch -->
     <string name="LuminaStoriesHeader">Stories</string>
     <string name="LuminaStoriesFullyOff">Turn stories off completely</string>
@@ -11575,7 +11575,7 @@
     <string name="LuminaFoldersAtBottom">Folders at bottom</string>
     <string name="LuminaFoldersAtBottomInfo">Moves the folder tab row to the bottom of the chat list for one-handed reach. Off matches Telegram exactly (tabs at the top).</string>
     <!-- LuminaGram privacy / stealth -->
-    <string name="LuminaPrivacyTitle">Privacy &amp; Stealth</string>
+    <string name="LuminaPrivacyTitle">Privacy</string>
     <string name="LuminaPrivacyGhostHeader">Ghost mode</string>
     <string name="LuminaPrivacySendReadReceipts">Send read receipts</string>
     <string name="LuminaPrivacySendReadReceiptsInfo">When off, messages are marked read only for you — peers never see the double check.</string>
@@ -11656,7 +11656,7 @@
     <string name="LuminaMuteNotifyMentions">Mute mentions &amp; replies</string>
     <string name="LuminaMuteNotifyMentionsInfo">When on, @mentions of you and replies to your messages no longer raise a notification. Nothing is marked read and the messages still appear in the chat as usual.</string>
     <string name="LuminaHiddenNotificationText">New message</string>
-    <string name="LuminaTranslateTitle">Auto-translate</string>
+    <string name="LuminaTranslateTitle">Translation</string>
     <string name="LuminaTranslateHeader">Translation</string>
     <string name="LuminaTranslateTo">Translate to</string>
     <string name="LuminaAutoTranslateAll">Auto-translate all chats</string>
@@ -11752,7 +11752,7 @@
     <string name="LuminaTranslateTestFailed">Test failed</string>
     <string name="LuminaTranslateNoKey">API key required</string>
     <string name="LuminaTranslateProviderSecurityInfo">API keys are stored only on this device and sent solely to the provider you choose, over HTTPS. They are never shared with Telegram.</string>
-    <string name="LuminaChatSettings">Chat &amp; media</string>
+    <string name="LuminaChatSettings">Chats</string>
     <string name="LuminaMessageActions">Message actions</string>
     <string name="LuminaForwardNoAuthorTitle">Forward without author</string>
     <string name="LuminaForwardNoCaptionTitle">Forward without caption</string>
@@ -11799,7 +11799,7 @@
     <!-- LuminaGram info density (wave 1) -->
     <string name="LuminaInfoDensity">Info density</string>
     <string name="LuminaShowDcId">Show datacenter ID</string>
-    <string name="LuminaShowDcIdInfo">Show the datacenter that stores the profile photo on user, group and channel profiles. Also adds a Details action to the message menu.</string>
+    <string name="LuminaShowDcIdInfo">Show the datacenter that stores the profile photo on user, group and channel profiles.</string>
     <string name="LuminaShowChatDate">Show creation / join date</string>
     <string name="LuminaShowMessageDetails">Message details menu</string>
     <string name="LuminaTimeWithSeconds">Show seconds in message time</string>
@@ -11965,7 +11965,7 @@
     <string name="LuminaGoToFirstMessage">Go to first message</string>
     <string name="LuminaTranslateThisChat">Translate this chat</string>
     <!-- LuminaGram media and download preferences -->
-    <string name="LuminaMediaTitle">Media</string>
+    <string name="LuminaMediaTitle">Media &amp; downloads</string>
     <string name="LuminaMediaHeader">Downloads</string>
     <string name="LuminaMediaKeepOriginalFilename">Keep original filename on download</string>
     <string name="LuminaMediaKeepOriginalFilenameInfo">When saving a file to your device, use the sender\'s original filename instead of an internal name.</string>
@@ -12054,7 +12054,7 @@
     <string name="LuminaProfileCardCopied">Card copied</string>
     <string name="LuminaProfileCardEmptyShare">Fill in your card first</string>
     <!-- LuminaGram voice-to-text (speech transcription) -->
-    <string name="LuminaVoiceToTextTitle">Voice to Text</string>
+    <string name="LuminaVoiceToTextTitle">Voice to text</string>
     <string name="LuminaSttEnable">Enable voice to text</string>
     <string name="LuminaSttEngine">Engine</string>
     <string name="LuminaSttEngineVosk">Vosk (offline, free)</string>
@@ -12101,7 +12101,7 @@
     <string name="LuminaScreenshotDetectionInfo">Show a warning when a screenshot is taken while a private chat is open. Helps you stay aware if someone captures your screen. Detection works locally on your device.</string>
     <string name="LuminaScreenshotDetected">📸 A screenshot was just taken</string>
     <!-- LuminaGram changelog -->
-    <string name="LuminaChangelogTitle">What\'s New</string>
+    <string name="LuminaChangelogTitle">What\'s new</string>
 <!-- LuminaGram drag-reorder attachments -->
     <string name="LuminaMediaDragReorder">Drag to reorder attachments</string>
     <string name="LuminaMediaDragReorderInfo">Long-press and drag to rearrange photos and files before sending</string>
@@ -12189,7 +12189,7 @@
     <string name="LuminaSecCheckupValueSet">Set</string>
     <string name="LuminaSecCheckupValueNotSet">Not set</string>
     <string name="LuminaSecCheckupValueUnknown">Tap to view</string>
-    <string name="LuminaAntiScamHeader">Anti-impersonation</string>
+    <string name="LuminaAntiScamHeader">Scam protection</string>
     <string name="LuminaMessageWidgetsHeader">Message widgets</string>
     <string name="LuminaMessageWidgets">Run widgets in messages</string>
     <string name="LuminaMessageWidgetsInfo">Some bots send interactive widgets that run the bot\'s own code inside a message, isolated in a sandbox. Turn this off and no widget code runs at all; widget messages only show a placeholder.</string>
@@ -12378,6 +12378,26 @@
     <string name="LuminaLlmErrRedirect">The service redirected to another address. Blocked to protect your API key.</string>
     <string name="LuminaLlmErrBadUrl">The base URL is not valid.</string>
     <string name="LuminaLlmErrBadResponse">The service\'s reply could not be read. Check the base URL and model.</string>
+    <!-- LuminaGram 1.7: settings regrouping (hub section headers, Message menu page, regrouped page headers) -->
+    <string name="LuminaHubTranslateVoiceHeader">Translation &amp; voice</string>
+    <string name="LuminaHubPrivacySecurityHeader">Privacy &amp; security</string>
+    <string name="LuminaHubChatsAppearanceHeader">Chats &amp; appearance</string>
+    <string name="LuminaHubToolsHeader">Tools</string>
+    <string name="LuminaHubUpdatesHeader">Updates</string>
+    <string name="LuminaMessageMenuTitle">Message menu</string>
+    <string name="LuminaMenuStandardHeader">Standard actions</string>
+    <string name="LuminaMenuLuminaHeader">LuminaGram actions</string>
+    <string name="LuminaMenuLuminaInfo">Adds LuminaGram\'s own actions to the long-press menu. Transcribe is turned on or off on the Voice to text page, and Explain on the Translation page.</string>
+    <string name="LuminaChatConfirmHeader">Confirm &amp; undo</string>
+    <string name="LuminaPrivacyScreenHeader">Screen &amp; keyboard</string>
+    <string name="LuminaPrivacyOutgoingHeader">What you send</string>
+    <string name="LuminaChatListRowsBadgesHeader">Rows &amp; badges</string>
+    <string name="LuminaMediaDownloadsTransfersHeader">Downloads &amp; transfers</string>
+    <string name="LuminaMediaSendingHeader">Sending media</string>
+    <string name="LuminaMediaPlaybackHeader">Playback</string>
+    <string name="LuminaAppearanceFontEmojiHeader">Font &amp; emoji</string>
+    <string name="LuminaAppearanceStickersHeader">Stickers</string>
+    <string name="LuminaMessageDisplayHeader">Message display</string>
 
     <string name="RoundVideoSettings">Round Video</string>
     <string name="RoundVideoGeneral">Recorder</string>

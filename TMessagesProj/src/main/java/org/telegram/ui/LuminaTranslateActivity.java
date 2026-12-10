@@ -33,12 +33,14 @@ import org.telegram.ui.Components.UniversalRecyclerView;
 import java.util.ArrayList;
 
 /**
- * LuminaGram — auto-translate settings.
- * Organised as a clear two-direction model:
- *   1) 發送翻譯 (outgoing): translate-before-send + outgoing language.
- *   2) 收訊翻譯 (incoming): auto-translate incoming (bilingual) + reading language.
- *   3) 適用範圍 (scope): apply to private chats / groups.
- *   4) 翻譯服務商 (provider): bring-your-own-key provider settings.
+ * LuminaGram — translation settings.
+ * Organised as mode first, then the two directions:
+ *   1) 翻譯模式 (mode): auto-translate all chats vs only chats I turn on.
+ *   2) 適用範圍 (scope): apply to private chats / groups.
+ *   3) 收訊翻譯 (incoming): bilingual display, reading language and the other incoming-side switches.
+ *   4) 發送翻譯 (outgoing): translate-before-send, outgoing language, confirm, translated voice.
+ *   5) 不翻譯詞表 (do-not-translate list) -> {@link LuminaGlossaryActivity}.
+ *   6) 翻譯服務商 (provider): bring-your-own-key provider settings.
  */
 public class LuminaTranslateActivity extends BaseFragment {
 
@@ -72,6 +74,7 @@ public class LuminaTranslateActivity extends BaseFragment {
     private static final int ITEM_GROUP_SKIP = 21;
     private static final int ITEM_REVERSE_VOICE = 22;
     private static final int ITEM_DETECT_MODELS = 23;
+    private static final int ITEM_GLOSSARY = 24;
 
     /** Bundle flag: open the "Detect available models" picker as soon as the screen is shown. */
     private static final String ARG_DETECT_MODELS = "luminaDetectModels";
@@ -158,19 +161,7 @@ public class LuminaTranslateActivity extends BaseFragment {
     }
 
     private void fillItems(ArrayList<UItem> items, UniversalAdapter adapter) {
-        // ---- 1) Sending (outgoing) ----
-        items.add(UItem.asHeader(LuminaLocale.getString(R.string.LuminaTranslateSendHeader)));
-        items.add(UItem.asSwitch(ITEM_TRANSLATE_BEFORE_SEND, LuminaLocale.getString(R.string.LuminaTranslateBeforeSend))
-                .setChecked(LuminaConfig.translateBeforeSend));
-        // The master toggle only ENABLES the feature; it translates nothing on its own. Each chat is
-        // turned on separately (long-press Send, or the chat's translate menu). Spelled out here.
-        items.add(UItem.asShadow(LuminaLocale.getString(R.string.LuminaTranslateBeforeSendInfo)));
-        items.add(UItem.asButton(ITEM_SEND_LANG, LuminaLocale.getString(R.string.LuminaTranslateSendLang), currentSendLanguageName()));
-        items.add(UItem.asSwitch(ITEM_TRANSLATE_BEFORE_SEND_CONFIRM, LuminaLocale.getString(R.string.LuminaTranslateBeforeSendConfirm))
-                .setChecked(LuminaConfig.translateBeforeSendConfirm));
-        items.add(UItem.asShadow(LuminaLocale.getString(R.string.LuminaTranslateBeforeSendConfirmInfo)));
-
-        // ---- Translate mode: auto-translate all chats vs only chats I turn on ----
+        // ---- 1) Translate mode: auto-translate all chats vs only chats I turn on ----
         final String trMode = LuminaConfig.getString(KEY_TR_MODE, TR_MODE_MANUAL);
         items.add(UItem.asHeader(LuminaLocale.getString(R.string.LuminaTranslateModeHeader)));
         items.add(UItem.asRadio(ITEM_MODE_ALL, LuminaLocale.getString(R.string.LuminaTranslateModeAll))
@@ -179,7 +170,15 @@ public class LuminaTranslateActivity extends BaseFragment {
                 .setChecked(!TR_MODE_ALL.equals(trMode)));
         items.add(UItem.asShadow(LuminaLocale.getString(R.string.LuminaTranslateModeInfo)));
 
-        // ---- 2) Receiving (incoming) ----
+        // ---- 2) Scope ----
+        items.add(UItem.asHeader(LuminaLocale.getString(R.string.LuminaTranslateScopeHeader)));
+        items.add(UItem.asSwitch(ITEM_SCOPE_PRIVATE, LuminaLocale.getString(R.string.LuminaTranslateScopePrivate))
+                .setChecked(LuminaConfig.getBoolean(KEY_SCOPE_PRIVATE, true)));
+        items.add(UItem.asSwitch(ITEM_SCOPE_GROUP, LuminaLocale.getString(R.string.LuminaTranslateScopeGroup))
+                .setChecked(LuminaConfig.getBoolean(KEY_SCOPE_GROUP, true)));
+        items.add(UItem.asShadow(LuminaLocale.getString(R.string.LuminaTranslateScopeInfo)));
+
+        // ---- 3) Receiving (incoming) ----
         items.add(UItem.asHeader(LuminaLocale.getString(R.string.LuminaTranslateReceiveHeader)));
         items.add(UItem.asSwitch(ITEM_DUAL_LANGUAGE, LuminaLocale.getString(R.string.LuminaDualLanguageDisplay))
                 .setChecked(LuminaConfig.isDualLanguageDisplayEnabled()));
@@ -190,30 +189,37 @@ public class LuminaTranslateActivity extends BaseFragment {
         items.add(UItem.asSwitch(ITEM_FOLD_ORIGINAL, LuminaLocale.getString(R.string.LuminaFoldOriginalLongMessages))
                 .setChecked(LuminaConfig.getBoolean("foldOriginalLongMessages", true)));
         items.add(UItem.asShadow(LuminaLocale.getString(R.string.LuminaFoldOriginalLongMessagesInfo)));
-
-        // ---- 3) Scope ----
-        items.add(UItem.asHeader(LuminaLocale.getString(R.string.LuminaTranslateScopeHeader)));
-        items.add(UItem.asSwitch(ITEM_SCOPE_PRIVATE, LuminaLocale.getString(R.string.LuminaTranslateScopePrivate))
-                .setChecked(LuminaConfig.getBoolean(KEY_SCOPE_PRIVATE, true)));
-        items.add(UItem.asSwitch(ITEM_SCOPE_GROUP, LuminaLocale.getString(R.string.LuminaTranslateScopeGroup))
-                .setChecked(LuminaConfig.getBoolean(KEY_SCOPE_GROUP, true)));
-        items.add(UItem.asShadow(LuminaLocale.getString(R.string.LuminaTranslateScopeInfo)));
-
-        // ---- 4) Multi-provider translation (bring-your-own key) ----
-        final LuminaTranslator provider = LuminaTranslators.current();
-        items.add(UItem.asHeader(LuminaLocale.getString(R.string.LuminaTranslateMoreHeader)));
+        items.add(UItem.asSwitch(ITEM_GROUP_SKIP, LuminaLocale.getString(R.string.LuminaGroupSkipSetting))
+                .setChecked(LuminaConfig.isGroupSkipMyLanguagesEnabled()));
+        items.add(UItem.asShadow(LuminaLocale.getString(R.string.LuminaGroupSkipSettingInfo)));
         items.add(UItem.asSwitch(ITEM_OCR_TRANSLATE, LuminaLocale.getString(R.string.LuminaOcrTranslateSetting))
                 .setChecked(LuminaConfig.ocrTranslate));
         items.add(UItem.asShadow(LuminaLocale.getString(R.string.LuminaOcrTranslateInfo)));
         items.add(UItem.asSwitch(ITEM_EXPLAIN, LuminaLocale.getString(R.string.LuminaExplainSetting))
                 .setChecked(LuminaConfig.explainMessage));
         items.add(UItem.asShadow(LuminaLocale.getString(R.string.LuminaExplainSettingInfo)));
-        items.add(UItem.asSwitch(ITEM_GROUP_SKIP, LuminaLocale.getString(R.string.LuminaGroupSkipSetting))
-                .setChecked(LuminaConfig.isGroupSkipMyLanguagesEnabled()));
-        items.add(UItem.asShadow(LuminaLocale.getString(R.string.LuminaGroupSkipSettingInfo)));
+
+        // ---- 4) Sending (outgoing) ----
+        items.add(UItem.asHeader(LuminaLocale.getString(R.string.LuminaTranslateSendHeader)));
+        items.add(UItem.asSwitch(ITEM_TRANSLATE_BEFORE_SEND, LuminaLocale.getString(R.string.LuminaTranslateBeforeSend))
+                .setChecked(LuminaConfig.translateBeforeSend));
+        // The master toggle only ENABLES the feature; it translates nothing on its own. Each chat is
+        // turned on separately (long-press Send, or the chat's translate menu). Spelled out here.
+        items.add(UItem.asShadow(LuminaLocale.getString(R.string.LuminaTranslateBeforeSendInfo)));
+        items.add(UItem.asButton(ITEM_SEND_LANG, LuminaLocale.getString(R.string.LuminaTranslateSendLang), currentSendLanguageName()));
+        items.add(UItem.asSwitch(ITEM_TRANSLATE_BEFORE_SEND_CONFIRM, LuminaLocale.getString(R.string.LuminaTranslateBeforeSendConfirm))
+                .setChecked(LuminaConfig.translateBeforeSendConfirm));
+        items.add(UItem.asShadow(LuminaLocale.getString(R.string.LuminaTranslateBeforeSendConfirmInfo)));
         items.add(UItem.asSwitch(ITEM_REVERSE_VOICE, LuminaLocale.getString(R.string.LuminaReverseVoiceSetting))
                 .setChecked(LuminaConfig.reverseVoice));
         items.add(UItem.asShadow(LuminaLocale.getString(R.string.LuminaReverseVoiceSettingInfo)));
+
+        // ---- 5) Do-not-translate list (moved here from the settings hub) ----
+        items.add(UItem.asButton(ITEM_GLOSSARY, LuminaLocale.getString(R.string.LuminaGlossaryManage)));
+        items.add(UItem.asShadow(null));
+
+        // ---- 6) Multi-provider translation (bring-your-own key) ----
+        final LuminaTranslator provider = LuminaTranslators.current();
         items.add(UItem.asHeader(LuminaLocale.getString(R.string.LuminaTranslateProviderHeader)));
         items.add(UItem.asButton(ITEM_PROVIDER, LuminaLocale.getString(R.string.LuminaTranslateProvider), provider.displayName()));
         if (provider.needsKey()) {
@@ -341,6 +347,9 @@ public class LuminaTranslateActivity extends BaseFragment {
                 LuminaConfig.putBoolean("reverseVoice", LuminaConfig.reverseVoice);
                 update();
                 break;
+            case ITEM_GLOSSARY:
+                presentFragment(new LuminaGlossaryActivity());
+                return;
         }
     }
 

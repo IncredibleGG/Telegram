@@ -7,7 +7,6 @@ import android.widget.FrameLayout;
 import org.telegram.messenger.LocaleController;
 import org.telegram.messenger.LuminaConfig;
 import org.telegram.messenger.LuminaLocale;
-import org.telegram.messenger.LuminaOtpGuard;
 import org.telegram.messenger.NotificationCenter;
 import org.telegram.messenger.R;
 import org.telegram.ui.ActionBar.ActionBar;
@@ -21,7 +20,13 @@ import org.telegram.ui.Components.UniversalRecyclerView;
 import java.util.ArrayList;
 
 /**
- * LuminaGram privacy / stealth settings.
+ * LuminaGram privacy settings.
+ *
+ * Groups: Profile / Screen &amp; keyboard / What you send / Notifications.
+ * The profile-extras rows showChatDate + showDcId (formerly Chats) and showPhotoUploadDate
+ * (formerly Interface), and screenshotDetection (formerly Security), live here now; link safety,
+ * crypto paste guard, scam keywords and the login-code guard moved to {@link LuminaSecurityActivity},
+ * and the stranger inbox to {@link LuminaChatActivity}. Keys and defaults are unchanged.
  *
  * Toggle sense (all default ON = standard Telegram behavior; OFF = suppress):
  *   sendReadPackets      (def true)  false = don't send read receipts
@@ -42,15 +47,17 @@ public class LuminaPrivacyActivity extends BaseFragment {
     private static final int ID_STRIP_METADATA = 7;
     private static final int ID_HIDE_OWN_PHONE = 8;
     private static final int ID_HIDE_NOTIF_CONTENT = 9;
-    private static final int ID_LINK_SAFETY = 10;
-    private static final int ID_CRYPTO_CLIPBOARD_GUARD = 11;
+    // 10 / 11 / 13 / 15 (link safety, crypto paste guard, scam keywords, login-code guard) moved to
+    // LuminaSecurityActivity; 16 (stranger inbox) moved to LuminaChatActivity.
     private static final int ID_INCOGNITO_KEYBOARD = 12;
-    private static final int ID_SCAM_KEYWORD_WARNING = 13;
     private static final int ID_AUTO_BLUR_INCOMING = 14;
-    private static final int ID_OTP_GUARD = 15;
-    private static final int ID_STRANGER_INBOX = 16;
     private static final int ID_MUTE_NOTIFY_PINNED = 17;
     private static final int ID_MUTE_NOTIFY_MENTIONS = 18;
+    // Moved in (same keys / defaults as the pages they came from)
+    private static final int ID_CHAT_DATE = 19;             // showChatDate (def true), was Chats
+    private static final int ID_PHOTO_UPLOAD_DATE = 20;     // showPhotoUploadDate (def false), was Interface
+    private static final int ID_DC_ID = 21;                 // showDcId (def false), was Chats
+    private static final int ID_SCREENSHOT_DETECTION = 22;  // screenshotDetection (def false), was Security
 
     private UniversalRecyclerView listView;
 
@@ -94,36 +101,37 @@ public class LuminaPrivacyActivity extends BaseFragment {
         items.add(UItem.asSwitch(ID_HIDE_OWN_PHONE, LuminaLocale.getString(R.string.LuminaPrivacyHideOwnPhone))
                 .setChecked(LuminaConfig.getBoolean("hideOwnPhone", false)));
         items.add(UItem.asShadow(LuminaLocale.getString(R.string.LuminaPrivacyHideOwnPhoneInfo)));
+        // Profile extras gathered from Chats (showChatDate, showDcId) and Interface (showPhotoUploadDate).
+        items.add(UItem.asSwitch(ID_CHAT_DATE, LuminaLocale.getString(R.string.LuminaShowChatDate))
+                .setChecked(LuminaConfig.getBoolean("showChatDate", true)));
+        items.add(UItem.asSwitch(ID_PHOTO_UPLOAD_DATE, LuminaLocale.getString(R.string.LuminaShowPhotoUploadDate))
+                .setChecked(LuminaConfig.getBoolean("showPhotoUploadDate", false)));
+        items.add(UItem.asShadow(LuminaLocale.getString(R.string.LuminaShowPhotoUploadDateInfo)));
+        items.add(UItem.asSwitch(ID_DC_ID, LuminaLocale.getString(R.string.LuminaShowDcId))
+                .setChecked(LuminaConfig.getBoolean("showDcId", false)));
+        items.add(UItem.asShadow(LuminaLocale.getString(R.string.LuminaShowDcIdInfo)));
 
-        items.add(UItem.asHeader(LuminaLocale.getString(R.string.LuminaPrivacySecurityHeader)));
+        items.add(UItem.asHeader(LuminaLocale.getString(R.string.LuminaPrivacyScreenHeader)));
         items.add(UItem.asSwitch(ID_SECURE_SCREEN, LuminaLocale.getString(R.string.LuminaPrivacySecureScreen))
                 .setChecked(LuminaConfig.getBoolean("secureScreen", false)));
         items.add(UItem.asShadow(LuminaLocale.getString(R.string.LuminaPrivacySecureScreenInfo)));
+        items.add(UItem.asSwitch(ID_SCREENSHOT_DETECTION, LuminaLocale.getString(R.string.LuminaScreenshotDetection))
+                .setChecked(LuminaConfig.getBoolean("screenshotDetection", false)));
+        items.add(UItem.asShadow(LuminaLocale.getString(R.string.LuminaScreenshotDetectionInfo)));
+        items.add(UItem.asSwitch(ID_AUTO_BLUR_INCOMING, LuminaLocale.getString(R.string.LuminaAutoBlurIncoming))
+                .setChecked(LuminaConfig.getBoolean("autoBlurIncoming", false)));
+        items.add(UItem.asShadow(LuminaLocale.getString(R.string.LuminaAutoBlurIncomingInfo)));
+        items.add(UItem.asSwitch(ID_INCOGNITO_KEYBOARD, LuminaLocale.getString(R.string.LuminaPrivacyIncognitoKeyboard))
+                .setChecked(LuminaConfig.getBoolean("incognitoKeyboard", false)));
+        items.add(UItem.asShadow(LuminaLocale.getString(R.string.LuminaPrivacyIncognitoKeyboardInfo)));
+
+        items.add(UItem.asHeader(LuminaLocale.getString(R.string.LuminaPrivacyOutgoingHeader)));
         items.add(UItem.asSwitch(ID_DISABLE_LINK_PREVIEW, LuminaLocale.getString(R.string.LuminaPrivacyDisableLinkPreview))
                 .setChecked(LuminaConfig.getBoolean("disableLinkPreview", false)));
         items.add(UItem.asShadow(LuminaLocale.getString(R.string.LuminaPrivacyDisableLinkPreviewInfo)));
         items.add(UItem.asSwitch(ID_STRIP_METADATA, LuminaLocale.getString(R.string.LuminaPrivacyStripMetadata))
                 .setChecked(LuminaConfig.getBoolean("stripPhotoMetadata", true)));
         items.add(UItem.asShadow(LuminaLocale.getString(R.string.LuminaPrivacyStripMetadataInfo)));
-        items.add(UItem.asSwitch(ID_LINK_SAFETY, LuminaLocale.getString(R.string.LuminaPrivacyLinkSafety))
-                .setChecked(LuminaConfig.getBoolean("linkSafetyCheck", false)));
-        items.add(UItem.asShadow(LuminaLocale.getString(R.string.LuminaPrivacyLinkSafetyInfo)
-                + "\n" + LuminaLocale.getString(R.string.LuminaPrivacyLinkSafetyShortLinkInfo)));
-        items.add(UItem.asSwitch(ID_CRYPTO_CLIPBOARD_GUARD, LuminaLocale.getString(R.string.LuminaPrivacyCryptoClipboardGuard))
-                .setChecked(LuminaConfig.getBoolean("cryptoClipboardGuard", false)));
-        items.add(UItem.asShadow(LuminaLocale.getString(R.string.LuminaPrivacyCryptoClipboardGuardInfo)));
-        items.add(UItem.asSwitch(ID_INCOGNITO_KEYBOARD, LuminaLocale.getString(R.string.LuminaPrivacyIncognitoKeyboard))
-                .setChecked(LuminaConfig.getBoolean("incognitoKeyboard", false)));
-        items.add(UItem.asShadow(LuminaLocale.getString(R.string.LuminaPrivacyIncognitoKeyboardInfo)));
-        items.add(UItem.asSwitch(ID_SCAM_KEYWORD_WARNING, LuminaLocale.getString(R.string.LuminaPrivacyScamKeywordWarning))
-                .setChecked(LuminaConfig.getBoolean("scamKeywordWarning", false)));
-        items.add(UItem.asShadow(LuminaLocale.getString(R.string.LuminaPrivacyScamKeywordWarningInfo)));
-        items.add(UItem.asSwitch(ID_OTP_GUARD, LuminaLocale.getString(R.string.LuminaOtpGuard))
-                .setChecked(LuminaOtpGuard.isEnabled()));
-        items.add(UItem.asShadow(LuminaLocale.getString(R.string.LuminaOtpGuardInfo)));
-        items.add(UItem.asSwitch(ID_AUTO_BLUR_INCOMING, LuminaLocale.getString(R.string.LuminaAutoBlurIncoming))
-                .setChecked(LuminaConfig.getBoolean("autoBlurIncoming", false)));
-        items.add(UItem.asShadow(LuminaLocale.getString(R.string.LuminaAutoBlurIncomingInfo)));
 
         items.add(UItem.asHeader(LuminaLocale.getString(R.string.LuminaPrivacyNotificationsHeader)));
         items.add(UItem.asSwitch(ID_HIDE_NOTIF_CONTENT, LuminaLocale.getString(R.string.LuminaPrivacyHideNotifContent))
@@ -135,11 +143,6 @@ public class LuminaPrivacyActivity extends BaseFragment {
         items.add(UItem.asSwitch(ID_MUTE_NOTIFY_MENTIONS, LuminaLocale.getString(R.string.LuminaMuteNotifyMentions))
                 .setChecked(LuminaConfig.getBoolean(LuminaConfig.KEY_MUTE_NOTIFY_MENTIONS, false)));
         items.add(UItem.asShadow(LuminaLocale.getString(R.string.LuminaMuteNotifyMentionsInfo)));
-
-        items.add(UItem.asHeader(LuminaLocale.getString(R.string.LuminaStrangerInboxHeader)));
-        items.add(UItem.asSwitch(ID_STRANGER_INBOX, LuminaLocale.getString(R.string.LuminaStrangerInbox))
-                .setChecked(LuminaConfig.strangerInbox));
-        items.add(UItem.asShadow(LuminaLocale.getString(R.string.LuminaStrangerInboxInfo)));
     }
 
     private void onClick(UItem item, View view, int position, float x, float y) {
@@ -163,27 +166,23 @@ public class LuminaPrivacyActivity extends BaseFragment {
             case ID_HIDE_NOTIF_CONTENT:
                 LuminaConfig.putBoolean("hideNotifContent", !LuminaConfig.getBoolean("hideNotifContent", false));
                 break;
-            case ID_LINK_SAFETY:
-                LuminaConfig.putBoolean("linkSafetyCheck", !LuminaConfig.getBoolean("linkSafetyCheck", false));
-                break;
-            case ID_CRYPTO_CLIPBOARD_GUARD:
-                LuminaConfig.putBoolean("cryptoClipboardGuard", !LuminaConfig.getBoolean("cryptoClipboardGuard", false));
-                break;
             case ID_INCOGNITO_KEYBOARD:
                 LuminaConfig.putBoolean("incognitoKeyboard", !LuminaConfig.getBoolean("incognitoKeyboard", false));
                 break;
             case ID_AUTO_BLUR_INCOMING:
                 LuminaConfig.putBoolean("autoBlurIncoming", !LuminaConfig.getBoolean("autoBlurIncoming", false));
                 break;
-            case ID_SCAM_KEYWORD_WARNING:
-                LuminaConfig.putBoolean("scamKeywordWarning", !LuminaConfig.getBoolean("scamKeywordWarning", false));
+            case ID_CHAT_DATE:
+                LuminaConfig.putBoolean("showChatDate", !LuminaConfig.getBoolean("showChatDate", true));
                 break;
-            case ID_OTP_GUARD:
-                // Default ON: this is a protection, not a preference. Off is opt-out.
-                LuminaOtpGuard.setEnabled(!LuminaOtpGuard.isEnabled());
+            case ID_PHOTO_UPLOAD_DATE:
+                LuminaConfig.putBoolean("showPhotoUploadDate", !LuminaConfig.getBoolean("showPhotoUploadDate", false));
                 break;
-            case ID_STRANGER_INBOX:
-                LuminaConfig.toggleStrangerInbox();
+            case ID_DC_ID:
+                LuminaConfig.putBoolean("showDcId", !LuminaConfig.getBoolean("showDcId", false));
+                break;
+            case ID_SCREENSHOT_DETECTION:
+                LuminaConfig.putBoolean("screenshotDetection", !LuminaConfig.getBoolean("screenshotDetection", false));
                 break;
             case ID_MUTE_NOTIFY_PINNED:
                 LuminaConfig.putBoolean(LuminaConfig.KEY_MUTE_NOTIFY_PINNED, !LuminaConfig.getBoolean(LuminaConfig.KEY_MUTE_NOTIFY_PINNED, false));
