@@ -14473,9 +14473,11 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
             // Bottom-anchored folder strip occupies dp(36 + 14) above the nav / main-tabs bar;
             // reserve it so list content is not hidden behind the strip. The strip grows upwards
             // by the unread-only banner (animated; its height listener re-lays out the lists, which
-            // re-reads this), so reserve that too.
+            // re-reads this), so reserve that too, as far as the strip is shown (hidden tabs,
+            // search: checkUi_filterTabsVisible re-lays out the list when its alpha changes).
             return navigationBarHeight + additionNavigationBarHeight + dp(36 + 14)
-                + (filterTabsView != null ? (int) filterTabsView.getUnreadOnlyBannerHeight() : 0);
+                + (filterTabsView != null && filterTabsView.getVisibility() == View.VISIBLE
+                    ? (int) (filterTabsView.getUnreadOnlyBannerHeight() * filterTabsView.getAlpha()) : 0);
         }
         if (commentView != null) {
             return (int) (windowInsetsStateHolder.getAnimatedMaxBottomInset() + dp(9) + chatInputViewsContainer.getInputBubbleHeight() + dp(7) + dp(2));
