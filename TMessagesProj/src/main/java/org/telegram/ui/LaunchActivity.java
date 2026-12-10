@@ -473,6 +473,7 @@ public class LaunchActivity extends BasePermissionsActivity implements INavigati
         if (UserConfig.getInstance(currentAccount).isClientActivated()) {
             luminaClearStaleLoginProgress(currentAccount); // LuminaGram
         }
+        LoginActivity.luminaScrubLegacyPasswords(); // LuminaGram: once per process, off the main thread
         if (BuildVars.DEBUG_VERSION || BuildVars.DEBUG_PRIVATE_VERSION) {
             registerDebugThemeReceiver();
         }
@@ -7128,6 +7129,13 @@ public class LaunchActivity extends BasePermissionsActivity implements INavigati
     // LuminaGram: the window was covered on the way out of system PiP and luminaPipExitSafetyNet
     // has not decided yet (cleared by it and by onResume).
     private boolean luminaPipExitCheckPending;
+    // LuminaGram: when that cover was put up (elapsedRealtime), see luminaPipExitSafetyNet.
+    private long luminaPipExitTime;
+    // LuminaGram: still resumed and out of PiP this long after leaving it counts as back in
+    // front, whatever has the focus (a closed PiP is paused by then).
+    private static final long LUMINA_PIP_EXIT_FALLBACK_MS = 1000;
+    // LuminaGram: Android 10+: this activity is the top resumed one (onTopResumedActivityChanged).
+    private boolean luminaTopResumed;
 
     /**
      * LuminaGram: a tap on the launcher icon (directly, or forwarded by the disguise trampoline
@@ -7212,13 +7220,19 @@ public class LaunchActivity extends BasePermissionsActivity implements INavigati
     // LuminaGram: true while the opaque vault-gate cover is drawn over this window.
     private boolean luminaGateCovered;
     private Drawable luminaGateCoverPrevForeground;
+    // LuminaGram: the media viewer's own window (PhotoViewer.windowView) while it carries the
+    // same cover, and its foreground from before (see setLuminaViewerCover).
+    private View luminaGateCoveredViewer;
+    private Drawable luminaGateCoverViewerPrevForeground;
 
     /**
-     * LuminaGram: draw (or remove) an opaque cover over the whole window. Used only while this
+     * LuminaGram: draw (or remove) an opaque cover over the whole window, and over the media
+     * viewer's window when it is shown on top of it (setLuminaViewerCover). Used only while this
      * instance is about to divert to the vault door / decoy, so the real UI is never drawn on
      * the way there. White, like the door and the decoys. Never throws.
      */
     private void setLuminaGateCover(boolean cover) {
+        setLuminaViewerCover(cover);
         if (cover == luminaGateCovered) {
             return;
         }
@@ -7235,6 +7249,36 @@ public class LaunchActivity extends BasePermissionsActivity implements INavigati
                 luminaGateCoverPrevForeground = null;
             }
             luminaGateCovered = cover;
+        } catch (Throwable ignore) {}
+    }
+
+    /**
+     * LuminaGram: the media viewer part of setLuminaGateCover. PhotoViewer shows in a window of
+     * its own above this one (the decor cover does not reach it), and leaving system PiP puts
+     * that window back (SystemHost.exitToApp -> restorePrimary) before the cover is asked for.
+     * Covers it only when it belongs to this activity and is added (getParent: set by addView
+     * right away). Kept apart from luminaGateCovered so a later cover request still reaches a
+     * viewer window added after the decor was covered; removed with the decor cover. Never throws.
+     */
+    private void setLuminaViewerCover(boolean cover) {
+        try {
+            if (cover) {
+                if (luminaGateCoveredViewer != null || !PhotoViewer.hasInstance()) {
+                    return;
+                }
+                final View viewer = PhotoViewer.getInstance().windowView;
+                if (viewer == null || viewer.getContext() != this || viewer.getParent() == null) {
+                    return;
+                }
+                luminaGateCoverViewerPrevForeground = viewer.getForeground();
+                viewer.setForeground(new ColorDrawable(0xFFFFFFFF));
+                luminaGateCoveredViewer = viewer;
+            } else if (luminaGateCoveredViewer != null) {
+                final View viewer = luminaGateCoveredViewer;
+                luminaGateCoveredViewer = null;
+                viewer.setForeground(luminaGateCoverViewerPrevForeground);
+                luminaGateCoverViewerPrevForeground = null;
+            }
         } catch (Throwable ignore) {}
     }
 
@@ -7356,16 +7400,20 @@ public class LaunchActivity extends BasePermissionsActivity implements INavigati
             }
         } else {
             // Back to full screen (or the PiP was closed). The content was just made visible
-            // again (SystemHost.exitToApp): with the vault armed, cover the window right away so
-            // no frame of the real UI is drawn before the gate. onResume then keeps the cover when
-            // it diverts and removes it otherwise; a closed PiP gets stopped and onRestart /
-            // onResume deal with the cover. Not when stopped or already on the way out.
+            // again (SystemHost.exitToApp, which also puts the media viewer's window back): with
+            // the vault armed, cover the window and the viewer's right away so no frame of the
+            // real UI is drawn before the gate. onResume then keeps the cover when it diverts and
+            // removes it otherwise; a closed PiP gets stopped and onRestart / onResume deal with
+            // the cover. Not when stopped or already on the way out. luminaPipExitSafetyNet runs
+            // now and once more after LUMINA_PIP_EXIT_FALLBACK_MS.
             try {
                 if (isStarted && !isFinishing() && !luminaDecoyFinished
                         && org.telegram.messenger.LuminaDecoy.shouldGate(this)) {
                     setLuminaGateCover(true);
                     luminaPipExitCheckPending = true;
+                    luminaPipExitTime = SystemClock.elapsedRealtime();
                     AndroidUtilities.runOnUIThread(this::luminaPipExitSafetyNet);
+                    AndroidUtilities.runOnUIThread(this::luminaPipExitSafetyNet, LUMINA_PIP_EXIT_FALLBACK_MS);
                 }
             } catch (Throwable ignore) {}
         }
@@ -7385,13 +7433,18 @@ public class LaunchActivity extends BasePermissionsActivity implements INavigati
 
     /**
      * LuminaGram: runs one UI loop after leaving system PiP with the vault armed (the window is
-     * covered by then). A device that keeps this activity resumed in PiP sends no onResume on the
-     * way back to full screen, so run the onResume gate here, but only once the window is really
-     * back: resumed, focused, out of PiP and not finishing. Closing the PiP also reports leaving
-     * it while still resumed and must not open the door over the home screen; that window does
-     * not get focus and is stopped next. Without focus yet the check stays pending and
-     * onWindowFocusChanged runs it again. On stock Android the activity is paused in PiP, so this
-     * leaves it to onResume. Never throws.
+     * covered by then), and again after LUMINA_PIP_EXIT_FALLBACK_MS. A device that keeps this
+     * activity resumed in PiP sends no onResume on the way back to full screen, so run the
+     * onResume gate here, but only once the activity is really back in front: resumed, out of PiP,
+     * not finishing, and its window focused, or (Android 10+) it is the top resumed activity, or
+     * the fallback time has passed. Top resumed covers a window of its own holding the focus
+     * (the media viewer's, put back on top when leaving PiP, or a call's), which leaves the
+     * activity window unfocused while the user is in the app. Closing the PiP also reports
+     * leaving it while still resumed and must not open the door over the home screen; that
+     * activity gets neither focus nor top resumed and is paused before the fallback time. Until
+     * one of them, the check stays pending and onWindowFocusChanged /
+     * onTopResumedActivityChanged / the delayed run call it again. On stock Android the activity
+     * is paused in PiP, so this leaves it to onResume. Never throws.
      */
     private void luminaPipExitSafetyNet() {
         try {
@@ -7403,8 +7456,9 @@ public class LaunchActivity extends BasePermissionsActivity implements INavigati
                 luminaPipExitCheckPending = false; // onResume (or onRestart + onResume) decides
                 return;
             }
-            if (!hasWindowFocus()) {
-                return; // still pending: onWindowFocusChanged runs this again
+            if (!hasWindowFocus() && !luminaTopResumed
+                    && SystemClock.elapsedRealtime() - luminaPipExitTime < LUMINA_PIP_EXIT_FALLBACK_MS) {
+                return; // still pending: focus, top resumed or the delayed run calls this again
             }
             luminaPipExitCheckPending = false;
             if (org.telegram.messenger.LuminaDecoy.shouldGate(this) && startLuminaDecoy()) {
@@ -7420,6 +7474,17 @@ public class LaunchActivity extends BasePermissionsActivity implements INavigati
     public void onWindowFocusChanged(boolean hasFocus) {
         super.onWindowFocusChanged(hasFocus);
         if (hasFocus && luminaPipExitCheckPending) { // LuminaGram: see luminaPipExitSafetyNet
+            luminaPipExitSafetyNet();
+        }
+    }
+
+    @RequiresApi(api = Build.VERSION_CODES.Q)
+    @Override
+    public void onTopResumedActivityChanged(boolean isTopResumedActivity) {
+        super.onTopResumedActivityChanged(isTopResumedActivity);
+        // LuminaGram: see luminaPipExitSafetyNet
+        luminaTopResumed = isTopResumedActivity;
+        if (isTopResumedActivity && luminaPipExitCheckPending) {
             luminaPipExitSafetyNet();
         }
     }

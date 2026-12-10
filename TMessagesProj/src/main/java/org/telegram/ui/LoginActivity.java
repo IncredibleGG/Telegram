@@ -759,6 +759,18 @@ public class LoginActivity extends BaseFragment implements NotificationCenter.No
                 // LuminaGram: the pay step keeps no state (it would come back as an empty page with
                 // a spinning button): resume on the saved phone number, Next leads back to it.
                 currentViewNum = VIEW_PHONE_INPUT;
+            } else if (currentViewNum == VIEW_NEW_PASSWORD_STAGE_2) {
+                // LuminaGram: written by 1.6.x or an early 1.7.0 build (saveSelfArgs saves stage
+                // 2 as stage 1 now). loadCurrentState dropped its new 2FA password, which stage 2
+                // cannot finish without: resume on stage 1 the same way (the new password is typed
+                // again). No stage params at all: start over like the branches above.
+                luminaStage2AsStage1(savedInstanceState);
+                currentViewNum = VIEW_NEW_PASSWORD_STAGE_1;
+                if (savedInstanceState.getBundle("recoveryview_params0") == null) {
+                    currentViewNum = VIEW_PHONE_INPUT;
+                    savedInstanceState = null;
+                    clearCurrentState();
+                }
             }
             // LuminaGram: a restored 2FA step keeps the time it was first reached (saveSelfArgs)
             if (savedInstanceState != null && luminaIsTwoFaStep(currentViewNum)) {
@@ -1060,9 +1072,9 @@ public class LoginActivity extends BaseFragment implements NotificationCenter.No
             for (Map.Entry<String, ?> entry : params.entrySet()) {
                 String key = entry.getKey();
                 Object value = entry.getValue();
-                if ("passview_code".equals(key)) {
-                    // LuminaGram: a typed 2FA password left on disk by 1.6.x. Never pre-fill it
-                    // (the password step resumes now) and drop it from the file.
+                if (luminaIsLegacyPasswordKey(key)) {
+                    // LuminaGram: a 2FA password left on disk by an older build. Never restore it
+                    // (createView resumes a stage 2 on stage 1) and drop it from the file.
                     preferences.edit().remove(key).apply();
                     continue;
                 }
@@ -1144,6 +1156,58 @@ public class LoginActivity extends BaseFragment implements NotificationCenter.No
     private static boolean luminaSavedStepExpired(Bundle saved) {
         int since = luminaSavedStepSince(saved);
         return since == 0 || Math.abs(System.currentTimeMillis() / 1000 - since) >= 24 * 60 * 60;
+    }
+
+    // LuminaGram: 2FA passwords older builds wrote to the login files (logininfo2[_N]): the typed
+    // one (1.6.x) and the new one of an e-mail recovery, stage 2's params (1.6.x and early 1.7.0).
+    private static final String LUMINA_LEGACY_TYPED_PASSWORD = "passview_code";
+    private static final String LUMINA_LEGACY_NEW_PASSWORD = "recoveryview_params1_|_new_password";
+    private static volatile boolean luminaLegacyPasswordsScrubbed;
+
+    private static boolean luminaIsLegacyPasswordKey(String key) {
+        return LUMINA_LEGACY_TYPED_PASSWORD.equals(key) || LUMINA_LEGACY_NEW_PASSWORD.equals(key);
+    }
+
+    /**
+     * LuminaGram: drop those passwords from every login file once per process, off the main
+     * thread. loadCurrentState drops them too, but only from the file it reads, and an abandoned
+     * add-account file may never be read again. Only a file that holds one is written. Never
+     * throws.
+     */
+    public static void luminaScrubLegacyPasswords() {
+        if (luminaLegacyPasswordsScrubbed) {
+            return;
+        }
+        luminaLegacyPasswordsScrubbed = true;
+        try {
+            Utilities.globalQueue.postRunnable(() -> {
+                for (int a = -1; a < UserConfig.MAX_ACCOUNT_COUNT; a++) {
+                    try {
+                        SharedPreferences preferences = ApplicationLoader.applicationContext.getSharedPreferences("logininfo2" + (a >= 0 ? "_" + a : ""), Context.MODE_PRIVATE);
+                        if (preferences.contains(LUMINA_LEGACY_TYPED_PASSWORD) || preferences.contains(LUMINA_LEGACY_NEW_PASSWORD)) {
+                            preferences.edit().remove(LUMINA_LEGACY_TYPED_PASSWORD).remove(LUMINA_LEGACY_NEW_PASSWORD).commit();
+                        }
+                    } catch (Throwable ignore) {}
+                }
+            });
+        } catch (Throwable ignore) {}
+    }
+
+    /**
+     * LuminaGram: turn saved state on VIEW_NEW_PASSWORD_STAGE_2 into VIEW_NEW_PASSWORD_STAGE_1,
+     * without the new 2FA password stage 2 holds: stage 2's params are dropped, stage 1's stay
+     * (e-mail code, password settings), taken from stage 2's minus the password if stage 1 has
+     * none.
+     */
+    private static void luminaStage2AsStage1(Bundle bundle) {
+        Bundle stage2 = bundle.getBundle("recoveryview_params1");
+        bundle.remove("recoveryview_params1");
+        if (bundle.getBundle("recoveryview_params0") == null && stage2 != null) {
+            Bundle stage1 = new Bundle(stage2);
+            stage1.remove("new_password");
+            bundle.putBundle("recoveryview_params0", stage1);
+        }
+        bundle.putInt("currentViewNum", VIEW_NEW_PASSWORD_STAGE_1);
     }
 
     private void clearCurrentState() {
@@ -1714,18 +1778,10 @@ public class LoginActivity extends BaseFragment implements NotificationCenter.No
             // resumes (passview_params), with an empty password field.
             bundle.remove("passview_code");
             // LuminaGram: nor the new 2FA password of an e-mail recovery. Stage 2 holds it (and
-            // cannot finish without it), so save stage 2 as stage 1: after a round trip the new
-            // password is typed again. Stage 1's own params (e-mail code, password settings) stay;
-            // taken from stage 2's, minus the password, if stage 1 has none.
+            // cannot finish without it), so save stage 2 as stage 1 (luminaStage2AsStage1): after
+            // a round trip the new password is typed again.
             if (currentViewNum == VIEW_NEW_PASSWORD_STAGE_2) {
-                Bundle stage2 = bundle.getBundle("recoveryview_params1");
-                bundle.remove("recoveryview_params1");
-                if (bundle.getBundle("recoveryview_params0") == null && stage2 != null) {
-                    Bundle stage1 = new Bundle(stage2);
-                    stage1.remove("new_password");
-                    bundle.putBundle("recoveryview_params0", stage1);
-                }
-                bundle.putInt("currentViewNum", VIEW_NEW_PASSWORD_STAGE_1);
+                luminaStage2AsStage1(bundle);
             }
             // LuminaGram: stamp when the 2FA part was first reached (kept across saves and round
             // trips; the code step's "open" time when that is saved too), so createView can let
