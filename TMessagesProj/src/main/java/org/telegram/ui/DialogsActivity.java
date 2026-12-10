@@ -14471,8 +14471,11 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
     private int calculateListViewPaddingBottom() {
         if (LuminaConfig.foldersAtBottom && commentView == null && communityId == 0) {
             // Bottom-anchored folder strip occupies dp(36 + 14) above the nav / main-tabs bar;
-            // reserve it so list content is not hidden behind the strip.
-            return navigationBarHeight + additionNavigationBarHeight + dp(36 + 14);
+            // reserve it so list content is not hidden behind the strip. The strip grows upwards
+            // by the unread-only banner (animated; its height listener re-lays out the lists, which
+            // re-reads this), so reserve that too.
+            return navigationBarHeight + additionNavigationBarHeight + dp(36 + 14)
+                + (filterTabsView != null ? (int) filterTabsView.getUnreadOnlyBannerHeight() : 0);
         }
         if (commentView != null) {
             return (int) (windowInsetsStateHolder.getAnimatedMaxBottomInset() + dp(9) + chatInputViewsContainer.getInputBubbleHeight() + dp(7) + dp(2));
