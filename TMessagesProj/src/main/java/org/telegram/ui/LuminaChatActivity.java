@@ -145,8 +145,6 @@ public class LuminaChatActivity extends BaseFragment {
         items.add(UItem.asButton(ID_AD_SHIELD, LuminaLocale.getString(R.string.LuminaAdShieldTitle),
                 LuminaLocale.getString(LuminaAdShieldManager.isGloballyEnabled() ? R.string.LuminaAdShieldValueOn : R.string.LuminaAdShieldValueOff)));
         items.add(UItem.asShadow(LuminaLocale.getString(R.string.LuminaAdShieldEntryInfo)));
-
-        items.add(UItem.asShadow(null));
     }
 
     private void onClick(UItem item, View view, int position, float x, float y) {
