@@ -4,7 +4,6 @@ import android.content.Context;
 import android.view.View;
 import android.widget.FrameLayout;
 
-import org.telegram.messenger.LocaleController;
 import org.telegram.messenger.LuminaConfig;
 import org.telegram.messenger.LuminaLocale;
 import org.telegram.messenger.NotificationCenter;
@@ -21,11 +20,40 @@ import org.telegram.ui.Components.UniversalRecyclerView;
 import java.util.ArrayList;
 
 /**
- * LuminaGram chat &amp; media enhancements settings.
+ * LuminaGram chat settings ("Chats").
  * Mirrors {@link LuminaGramSettingsActivity} (UItem / UniversalRecyclerView).
  * SAFE toggles are persisted via {@link LuminaConfig} generic accessors.
+ *
+ * Groups: Messaging / Input row / Confirm &amp; undo / Message filter.
+ * The long-press menu toggles live one level down in {@link LuminaMessageMenuActivity};
+ * the input row toggles came from the former Interface page and the stranger inbox
+ * from the Privacy page (same keys, defaults and click side effects).
  */
 public class LuminaChatActivity extends BaseFragment {
+
+    // Kept ids (unchanged meaning).
+    private static final int ID_HIDE_KEYBOARD_ON_SCROLL = 11;
+    private static final int ID_UNDO_SEND_WINDOW = 13;
+    private static final int ID_FORWARD_ORIGIN_WARNING = 14;
+    private static final int ID_DOUBLE_TAP_EDIT = 20;
+    private static final int ID_CONFIRM_START_CALL = 21;
+    private static final int ID_MESSAGE_FILTER = 28;
+    private static final int ID_AD_SHIELD = 29;
+    // Rows that moved here in the settings regrouping.
+    private static final int ID_MESSAGE_MENU = 30;
+    private static final int ID_STRANGER_INBOX = 31;
+    private static final int ID_CONFIRM_VOICE_VIDEO = 32;
+    private static final int ID_HIDE_AI_BUTTON = 33;
+    private static final int ID_HIDE_VOICE_BUTTON = 34;
+    private static final int ID_HIDE_SEND_AS = 35;
+    private static final int ID_SEND_BY_RETURN = 36;
+    private static final int ID_FORMATTING_BAR = 37;
+
+    private static final String KEY_CONFIRM_VOICE_VIDEO = "confirmSendVoiceVideo";
+    private static final String KEY_HIDE_VOICE_BUTTON = "hideVoiceButton";
+    private static final String KEY_HIDE_SEND_AS = "hideSendAsButton";
+    private static final String KEY_SEND_BY_RETURN = "sendByReturnKey";
+    private static final String KEY_FORMATTING_BAR = "formattingBar";
 
     private UniversalRecyclerView listView;
 
@@ -65,61 +93,56 @@ public class LuminaChatActivity extends BaseFragment {
     }
 
     private void fillItems(ArrayList<UItem> items, UniversalAdapter adapter) {
-        items.add(UItem.asHeader(LuminaLocale.getString(R.string.LuminaMessageActions)));
-        items.add(UItem.asSwitch(1, LuminaLocale.getString(R.string.LuminaForwardNoAuthorTitle)).setChecked(LuminaConfig.getBoolean("forwardNoAuthor", false)));
-        items.add(UItem.asSwitch(2, LuminaLocale.getString(R.string.LuminaForwardNoCaptionTitle)).setChecked(LuminaConfig.getBoolean("forwardNoCaption", false)));
-        items.add(UItem.asSwitch(3, LuminaLocale.getString(R.string.LuminaSaveToCloudTitle)).setChecked(LuminaConfig.getBoolean("saveToCloud", true)));
-        items.add(UItem.asSwitch(4, LuminaLocale.getString(R.string.LuminaSelectFromAuthorTitle)).setChecked(LuminaConfig.getBoolean("selectFromAuthor", true)));
-        items.add(UItem.asSwitch(12, LuminaLocale.getString(R.string.LuminaShowBookmarks)).setChecked(LuminaConfig.getBoolean("showBookmarks", true)));
-        items.add(UItem.asSwitch(11, LuminaLocale.getString(R.string.LuminaHideKeyboardOnScroll)).setChecked(LuminaConfig.getBoolean("hideKeyboardOnScroll", false)));
-        items.add(UItem.asShadow(null));
+        // Each explanatory shadow must directly follow the row it describes.
 
-        // Each explanatory shadow must directly follow the row it describes, so the
-        // toggles that carry their own description live in their own block.
-        items.add(UItem.asSwitch(13, LuminaLocale.getString(R.string.LuminaUndoSendWindow)).setChecked(LuminaConfig.getBoolean("undoSendWindow", false)));
-        items.add(UItem.asShadow(LuminaLocale.getString(R.string.LuminaUndoSendWindowInfo)));
-
-        items.add(UItem.asSwitch(14, LuminaLocale.getString(R.string.LuminaForwardWarningTitle)).setChecked(LuminaConfig.getBoolean("forwardOriginWarning", true)));
+        // ---- Messaging ----
+        items.add(UItem.asHeader(LuminaLocale.getString(R.string.LuminaInterfaceMessagingHeader)));
+        items.add(UItem.asButton(ID_MESSAGE_MENU, LuminaLocale.getString(R.string.LuminaMessageMenuTitle)));
+        items.add(UItem.asSwitch(ID_DOUBLE_TAP_EDIT, LuminaLocale.getString(R.string.LuminaDoubleTapEdit)).setChecked(LuminaConfig.getBoolean("doubleTapEditOwn", false)));
+        items.add(UItem.asShadow(LuminaLocale.getString(R.string.LuminaDoubleTapEditInfo)));
+        items.add(UItem.asSwitch(ID_FORWARD_ORIGIN_WARNING, LuminaLocale.getString(R.string.LuminaForwardWarningTitle)).setChecked(LuminaConfig.getBoolean("forwardOriginWarning", true)));
         items.add(UItem.asShadow(LuminaLocale.getString(R.string.LuminaForwardWarningInfo)));
 
-        items.add(UItem.asHeader(LuminaLocale.getString(R.string.LuminaMediaSaving)));
-        items.add(UItem.asSwitch(5, LuminaLocale.getString(R.string.LuminaSaveStickers)).setChecked(LuminaConfig.getBoolean("saveStickers", true)));
-        items.add(UItem.asSwitch(10, LuminaLocale.getString(R.string.LuminaSendAsFileDefault)).setChecked(LuminaConfig.getBoolean("sendAsFileDefault", false)));
-        items.add(UItem.asShadow(LuminaLocale.getString(R.string.LuminaSendAsFileDefaultInfo)));
-
-        items.add(UItem.asHeader(LuminaLocale.getString(R.string.LuminaInfoDensity)));
-        items.add(UItem.asSwitch(6, LuminaLocale.getString(R.string.LuminaShowDcId)).setChecked(LuminaConfig.getBoolean("showDcId", false)));
-        items.add(UItem.asSwitch(8, LuminaLocale.getString(R.string.LuminaShowMessageDetails)).setChecked(LuminaConfig.getBoolean("showMessageDetails", true)));
-        items.add(UItem.asShadow(LuminaLocale.getString(R.string.LuminaShowDcIdInfo)));
-
-        items.add(UItem.asSwitch(7, LuminaLocale.getString(R.string.LuminaShowChatDate)).setChecked(LuminaConfig.getBoolean("showChatDate", true)));
-        items.add(UItem.asSwitch(9, LuminaLocale.getString(R.string.LuminaTimeWithSeconds)).setChecked(LuminaConfig.getBoolean("timeWithSeconds", false)));
+        // ---- Input row (from the former Interface page, plus hide keyboard on scroll) ----
+        items.add(UItem.asHeader(LuminaLocale.getString(R.string.LuminaInputRowHeader)));
+        items.add(UItem.asSwitch(ID_HIDE_AI_BUTTON, LuminaLocale.getString(R.string.LuminaHideAiButton))
+                .setChecked(LuminaConfig.hideInputAiButton));
+        items.add(UItem.asShadow(LuminaLocale.getString(R.string.LuminaHideAiButtonInfo)));
+        items.add(UItem.asSwitch(ID_HIDE_VOICE_BUTTON, LuminaLocale.getString(R.string.LuminaHideVoiceButton))
+                .setChecked(LuminaConfig.getBoolean(KEY_HIDE_VOICE_BUTTON, false)));
+        items.add(UItem.asShadow(LuminaLocale.getString(R.string.LuminaHideVoiceButtonInfo)));
+        items.add(UItem.asSwitch(ID_HIDE_SEND_AS, LuminaLocale.getString(R.string.LuminaHideSendAsButton))
+                .setChecked(LuminaConfig.getBoolean(KEY_HIDE_SEND_AS, false)));
+        items.add(UItem.asShadow(LuminaLocale.getString(R.string.LuminaHideSendAsButtonInfo)));
+        items.add(UItem.asSwitch(ID_SEND_BY_RETURN, LuminaLocale.getString(R.string.LuminaSendByReturnKey))
+                .setChecked(LuminaConfig.getBoolean(KEY_SEND_BY_RETURN, false)));
+        items.add(UItem.asShadow(LuminaLocale.getString(R.string.LuminaSendByReturnKeyInfo)));
+        items.add(UItem.asSwitch(ID_FORMATTING_BAR, LuminaLocale.getString(R.string.LuminaFormattingBar))
+                .setChecked(LuminaConfig.getBoolean(KEY_FORMATTING_BAR, false)));
+        items.add(UItem.asShadow(LuminaLocale.getString(R.string.LuminaFormattingBarInfo)));
+        items.add(UItem.asSwitch(ID_HIDE_KEYBOARD_ON_SCROLL, LuminaLocale.getString(R.string.LuminaHideKeyboardOnScroll)).setChecked(LuminaConfig.getBoolean("hideKeyboardOnScroll", false)));
         items.add(UItem.asShadow(null));
 
-        // ---- Batch 4: interaction (double-tap edit #14, call confirm #16) ----
-        items.add(UItem.asHeader(LuminaLocale.getString(R.string.LuminaInteractionHeader)));
-        items.add(UItem.asSwitch(20, LuminaLocale.getString(R.string.LuminaDoubleTapEdit)).setChecked(LuminaConfig.getBoolean("doubleTapEditOwn", false)));
-        items.add(UItem.asShadow(LuminaLocale.getString(R.string.LuminaDoubleTapEditInfo)));
-        items.add(UItem.asSwitch(21, LuminaLocale.getString(R.string.LuminaConfirmStartCall)).setChecked(LuminaConfig.getBoolean("confirmStartCall", false)));
+        // ---- Confirm & undo ----
+        items.add(UItem.asHeader(LuminaLocale.getString(R.string.LuminaChatConfirmHeader)));
+        items.add(UItem.asSwitch(ID_UNDO_SEND_WINDOW, LuminaLocale.getString(R.string.LuminaUndoSendWindow)).setChecked(LuminaConfig.getBoolean("undoSendWindow", false)));
+        items.add(UItem.asShadow(LuminaLocale.getString(R.string.LuminaUndoSendWindowInfo)));
+        items.add(UItem.asSwitch(ID_CONFIRM_VOICE_VIDEO, LuminaLocale.getString(R.string.LuminaInterfaceConfirmVoiceVideo))
+                .setChecked(LuminaConfig.getBoolean(KEY_CONFIRM_VOICE_VIDEO, false)));
+        items.add(UItem.asShadow(LuminaLocale.getString(R.string.LuminaInterfaceConfirmVoiceVideoInfo)));
+        items.add(UItem.asSwitch(ID_CONFIRM_START_CALL, LuminaLocale.getString(R.string.LuminaConfirmStartCall)).setChecked(LuminaConfig.getBoolean("confirmStartCall", false)));
         items.add(UItem.asShadow(LuminaLocale.getString(R.string.LuminaConfirmStartCallInfo)));
 
-        // ---- Batch 4 #17: which standard long-press menu actions to show ----
-        items.add(UItem.asHeader(LuminaLocale.getString(R.string.LuminaMenuVisibilityHeader)));
-        items.add(UItem.asSwitch(22, LuminaLocale.getString(R.string.LuminaMenuShowReply)).setChecked(LuminaConfig.getBoolean("menuShowReply", true)));
-        items.add(UItem.asSwitch(23, LuminaLocale.getString(R.string.LuminaMenuShowCopy)).setChecked(LuminaConfig.getBoolean("menuShowCopy", true)));
-        items.add(UItem.asSwitch(24, LuminaLocale.getString(R.string.LuminaMenuShowForward)).setChecked(LuminaConfig.getBoolean("menuShowForward", true)));
-        items.add(UItem.asSwitch(25, LuminaLocale.getString(R.string.LuminaMenuShowPin)).setChecked(LuminaConfig.getBoolean("menuShowPin", true)));
-        items.add(UItem.asSwitch(26, LuminaLocale.getString(R.string.LuminaMenuShowReport)).setChecked(LuminaConfig.getBoolean("menuShowReport", true)));
-        items.add(UItem.asSwitch(27, LuminaLocale.getString(R.string.LuminaMenuShowSaveDownload)).setChecked(LuminaConfig.getBoolean("menuShowSaveDownload", true)));
-        items.add(UItem.asShadow(LuminaLocale.getString(R.string.LuminaMenuVisibilityInfo)));
-
-        // ---- Batch 4 #22: message keyword filter ----
+        // ---- Message filter (stranger inbox from the Privacy page, keyword filter, ad shield) ----
         items.add(UItem.asHeader(LuminaLocale.getString(R.string.LuminaMessageFilter)));
-        items.add(UItem.asButton(28, LuminaLocale.getString(R.string.LuminaMessageFilterManage)));
+        items.add(UItem.asSwitch(ID_STRANGER_INBOX, LuminaLocale.getString(R.string.LuminaStrangerInbox))
+                .setChecked(LuminaConfig.strangerInbox));
+        items.add(UItem.asShadow(LuminaLocale.getString(R.string.LuminaStrangerInboxInfo)));
+        items.add(UItem.asButton(ID_MESSAGE_FILTER, LuminaLocale.getString(R.string.LuminaMessageFilterManage)));
         items.add(UItem.asShadow(LuminaLocale.getString(R.string.LuminaMessageFilterInfo)));
 
         // 隱藏重複廣告 (hide repeated ads in groups)
-        items.add(UItem.asButton(29, LuminaLocale.getString(R.string.LuminaAdShieldTitle),
+        items.add(UItem.asButton(ID_AD_SHIELD, LuminaLocale.getString(R.string.LuminaAdShieldTitle),
                 LuminaLocale.getString(LuminaAdShieldManager.isGloballyEnabled() ? R.string.LuminaAdShieldValueOn : R.string.LuminaAdShieldValueOff)));
         items.add(UItem.asShadow(LuminaLocale.getString(R.string.LuminaAdShieldEntryInfo)));
 
@@ -128,83 +151,69 @@ public class LuminaChatActivity extends BaseFragment {
 
     private void onClick(UItem item, View view, int position, float x, float y) {
         switch (item.id) {
-            case 1:
-                LuminaConfig.putBoolean("forwardNoAuthor", !LuminaConfig.getBoolean("forwardNoAuthor", false));
-                break;
-            case 2:
-                LuminaConfig.putBoolean("forwardNoCaption", !LuminaConfig.getBoolean("forwardNoCaption", false));
-                break;
-            case 3:
-                LuminaConfig.putBoolean("saveToCloud", !LuminaConfig.getBoolean("saveToCloud", true));
-                break;
-            case 4:
-                LuminaConfig.putBoolean("selectFromAuthor", !LuminaConfig.getBoolean("selectFromAuthor", true));
-                break;
-            case 12:
-                LuminaConfig.putBoolean("showBookmarks", !LuminaConfig.getBoolean("showBookmarks", true));
-                break;
-            case 5:
-                LuminaConfig.putBoolean("saveStickers", !LuminaConfig.getBoolean("saveStickers", true));
-                break;
-            case 10:
-                LuminaConfig.putBoolean("sendAsFileDefault", !LuminaConfig.getBoolean("sendAsFileDefault", false));
-                break;
-            case 11:
+            case ID_MESSAGE_MENU:
+                presentFragment(new LuminaMessageMenuActivity());
+                return;
+            case ID_HIDE_KEYBOARD_ON_SCROLL:
                 LuminaConfig.putBoolean("hideKeyboardOnScroll", !LuminaConfig.getBoolean("hideKeyboardOnScroll", false));
                 break;
-            case 13:
+            case ID_UNDO_SEND_WINDOW:
                 LuminaConfig.putBoolean("undoSendWindow", !LuminaConfig.getBoolean("undoSendWindow", false));
                 break;
-            case 14:
+            case ID_FORWARD_ORIGIN_WARNING:
                 LuminaConfig.putBoolean("forwardOriginWarning", !LuminaConfig.getBoolean("forwardOriginWarning", true));
                 break;
-            case 6:
-                LuminaConfig.putBoolean("showDcId", !LuminaConfig.getBoolean("showDcId", false));
-                break;
-            case 7:
-                LuminaConfig.putBoolean("showChatDate", !LuminaConfig.getBoolean("showChatDate", true));
-                break;
-            case 8:
-                LuminaConfig.putBoolean("showMessageDetails", !LuminaConfig.getBoolean("showMessageDetails", true));
-                break;
-            case 9:
-                LuminaConfig.putBoolean("timeWithSeconds", !LuminaConfig.getBoolean("timeWithSeconds", false));
-                LocaleController.getInstance().recreateFormatters();
-                break;
-            case 20:
+            case ID_DOUBLE_TAP_EDIT:
                 LuminaConfig.putBoolean("doubleTapEditOwn", !LuminaConfig.getBoolean("doubleTapEditOwn", false));
                 break;
-            case 21:
+            case ID_CONFIRM_START_CALL:
                 LuminaConfig.putBoolean("confirmStartCall", !LuminaConfig.getBoolean("confirmStartCall", false));
                 break;
-            case 22:
-                LuminaConfig.putBoolean("menuShowReply", !LuminaConfig.getBoolean("menuShowReply", true));
+            case ID_STRANGER_INBOX:
+                // From the Privacy page, which also refreshed the list and posted mainUserInfoChanged.
+                LuminaConfig.toggleStrangerInbox();
                 break;
-            case 23:
-                LuminaConfig.putBoolean("menuShowCopy", !LuminaConfig.getBoolean("menuShowCopy", true));
-                break;
-            case 24:
-                LuminaConfig.putBoolean("menuShowForward", !LuminaConfig.getBoolean("menuShowForward", true));
-                break;
-            case 25:
-                LuminaConfig.putBoolean("menuShowPin", !LuminaConfig.getBoolean("menuShowPin", true));
-                break;
-            case 26:
-                LuminaConfig.putBoolean("menuShowReport", !LuminaConfig.getBoolean("menuShowReport", true));
-                break;
-            case 27:
-                LuminaConfig.putBoolean("menuShowSaveDownload", !LuminaConfig.getBoolean("menuShowSaveDownload", true));
-                break;
-            case 28:
+            case ID_MESSAGE_FILTER:
                 presentFragment(new LuminaMessageFilterActivity());
                 return;
-            case 29:
+            case ID_AD_SHIELD:
                 presentFragment(new LuminaAdShieldActivity());
                 return;
+            // ---- Rows from the former Interface page: same writes, list refresh only ----
+            case ID_HIDE_AI_BUTTON:
+                LuminaConfig.hideInputAiButton = !LuminaConfig.hideInputAiButton;
+                LuminaConfig.putBoolean("hideInputAiButton", LuminaConfig.hideInputAiButton);
+                updateList();
+                return;
+            case ID_CONFIRM_VOICE_VIDEO:
+                toggleInterfaceKey(KEY_CONFIRM_VOICE_VIDEO);
+                return;
+            case ID_HIDE_VOICE_BUTTON:
+                toggleInterfaceKey(KEY_HIDE_VOICE_BUTTON);
+                return;
+            case ID_HIDE_SEND_AS:
+                toggleInterfaceKey(KEY_HIDE_SEND_AS);
+                return;
+            case ID_SEND_BY_RETURN:
+                toggleInterfaceKey(KEY_SEND_BY_RETURN);
+                return;
+            case ID_FORMATTING_BAR:
+                toggleInterfaceKey(KEY_FORMATTING_BAR);
+                return;
         }
+        updateList();
+        getNotificationCenter().postNotificationName(NotificationCenter.mainUserInfoChanged);
+    }
+
+    /** Former Interface page behaviour: flip a default-false key, then refresh the list only. */
+    private void toggleInterfaceKey(String key) {
+        LuminaConfig.putBoolean(key, !LuminaConfig.getBoolean(key, false));
+        updateList();
+    }
+
+    private void updateList() {
         if (listView != null && listView.adapter != null) {
             listView.adapter.update(true);
         }
-        getNotificationCenter().postNotificationName(NotificationCenter.mainUserInfoChanged);
     }
 }

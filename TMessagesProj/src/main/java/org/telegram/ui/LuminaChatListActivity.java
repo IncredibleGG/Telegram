@@ -32,7 +32,11 @@ import java.util.ArrayList;
  * conflicts). Toggling posts {@link NotificationCenter#reloadInterface} so the open
  * dialog list is rebuilt and re-measured live (needed because compact changes row height).
  *
- * Self-contained: not wired into any hub here (LuminaGramSettingsActivity links it later).
+ * Groups follow the on-screen order of the chat list, top to bottom: folder tabs,
+ * stories, rows &amp; badges, message preview, swipe. The hide-tabs / hide-stories
+ * switches (formerly at the top of the LuminaGram hub) and the unread digest switch
+ * (formerly on the Interface page) live here now; their keys, defaults and live-refresh
+ * notifications are unchanged. Opened from {@link LuminaGramSettingsActivity}.
  */
 public class LuminaChatListActivity extends BaseFragment {
 
@@ -53,6 +57,9 @@ public class LuminaChatListActivity extends BaseFragment {
     private static final int ID_WIDE_TABS = 15;
     private static final int ID_REMEMBER_FOLDER = 16;
     private static final int ID_FOLDERS_BOTTOM = 17;
+    private static final int ID_HIDE_TABS = 18;
+    private static final int ID_HIDE_STORIES = 19;
+    private static final int ID_UNREAD_DIGEST = 20;
 
     private UniversalRecyclerView listView;
 
@@ -83,52 +90,10 @@ public class LuminaChatListActivity extends BaseFragment {
     }
 
     private void fillItems(ArrayList<UItem> items, UniversalAdapter adapter) {
-        items.add(UItem.asHeader(LuminaLocale.getString(R.string.LuminaChatListRowHeader)));
-        items.add(UItem.asSwitch(ID_COMPACT, LuminaLocale.getString(R.string.LuminaCompactChatList))
-                .setChecked(LuminaConfig.getBoolean("compactChatList", false)));
-        items.add(UItem.asShadow(LuminaLocale.getString(R.string.LuminaCompactChatListInfo)));
-
-        items.add(UItem.asHeader(LuminaLocale.getString(R.string.LuminaChatListPreviewLinesHeader)));
-        int previewLines = LuminaConfig.chatListPreviewLines;
-        items.add(UItem.asRadio(ID_PREVIEW_AUTO, LuminaLocale.getString(R.string.LuminaChatListPreviewLinesAuto)).setChecked(previewLines == 0));
-        items.add(UItem.asRadio(ID_PREVIEW_1, LuminaLocale.getString(R.string.LuminaChatListPreviewLines1)).setChecked(previewLines == 1));
-        items.add(UItem.asRadio(ID_PREVIEW_2, LuminaLocale.getString(R.string.LuminaChatListPreviewLines2)).setChecked(previewLines == 2));
-        items.add(UItem.asRadio(ID_PREVIEW_3, LuminaLocale.getString(R.string.LuminaChatListPreviewLines3)).setChecked(previewLines == 3));
-        items.add(UItem.asShadow(LuminaLocale.getString(R.string.LuminaChatListPreviewLinesInfo)));
-
-        items.add(UItem.asHeader(LuminaLocale.getString(R.string.LuminaChatListBadgesHeader)));
-        items.add(UItem.asSwitch(ID_HIDE_MUTE, LuminaLocale.getString(R.string.LuminaHideMuteIcon))
-                .setChecked(LuminaConfig.getBoolean("hideMuteIcon", false)));
-        items.add(UItem.asShadow(LuminaLocale.getString(R.string.LuminaHideMuteIconInfo)));
-        items.add(UItem.asSwitch(ID_SHOW_COUNT, LuminaLocale.getString(R.string.LuminaShowMutedCount))
-                .setChecked(LuminaConfig.getBoolean("showMutedCount", false)));
-        items.add(UItem.asShadow(LuminaLocale.getString(R.string.LuminaShowMutedCountInfo)));
-        items.add(UItem.asSwitch(ID_ONLINE_DOT, LuminaLocale.getString(R.string.LuminaChatListOnlineDot))
-                .setChecked(LuminaConfig.getBoolean("chatListOnlineDot", true)));
-        items.add(UItem.asShadow(LuminaLocale.getString(R.string.LuminaChatListOnlineDotInfo)));
-        items.add(UItem.asSwitch(ID_RECENCY_DOT, LuminaLocale.getString(R.string.LuminaChatListRecencyDot))
-                .setChecked(LuminaConfig.getBoolean("chatListRecencyDot", false)));
-        items.add(UItem.asShadow(LuminaLocale.getString(R.string.LuminaChatListRecencyDotInfo)));
-
-        items.add(UItem.asHeader(LuminaLocale.getString(R.string.LuminaStoriesHeader)));
-        items.add(UItem.asSwitch(ID_STORIES_OFF, LuminaLocale.getString(R.string.LuminaStoriesFullyOff))
-                .setChecked(LuminaConfig.isStoriesFullyOff()));
-        items.add(UItem.asShadow(LuminaLocale.getString(R.string.LuminaStoriesFullyOffInfo)));
-        if (LuminaConfig.isStoriesFullyOff()) {
-            items.add(UItem.asSwitch(ID_STORIES_POST, LuminaLocale.getString(R.string.LuminaStoriesHidePostEntry))
-                    .setChecked(LuminaConfig.storiesHidePostEntry));
-            items.add(UItem.asShadow(LuminaLocale.getString(R.string.LuminaStoriesHidePostEntryInfo)));
-        }
-
-        items.add(UItem.asHeader(LuminaLocale.getString(R.string.LuminaChatListSwipeHeader)));
-        items.add(UItem.asSwitch(ID_DISABLE_SWIPE, LuminaLocale.getString(R.string.LuminaChatListDisableSwipe))
-                .setChecked(LuminaConfig.getBoolean("disableChatListSwipe", false)));
-        items.add(UItem.asShadow(LuminaLocale.getString(R.string.LuminaChatListDisableSwipeInfo)));
-        items.add(UItem.asSwitch(ID_HIDE_DELETE_SWIPE, LuminaLocale.getString(R.string.LuminaChatListHideDeleteSwipe))
-                .setChecked(LuminaConfig.getBoolean("hideDeleteSwipe", false)));
-        items.add(UItem.asShadow(LuminaLocale.getString(R.string.LuminaChatListHideDeleteSwipeInfo)));
-
+        // Folder tabs
         items.add(UItem.asHeader(LuminaLocale.getString(R.string.LuminaFolderTabsHeader)));
+        items.add(UItem.asSwitch(ID_HIDE_TABS, LuminaLocale.getString(R.string.LuminaHideTabs))
+                .setChecked(LuminaConfig.hideTabs));
         items.add(UItem.asSwitch(ID_HIDE_ALLCHATS, LuminaLocale.getString(R.string.LuminaHideAllChatsTab))
                 .setChecked(LuminaConfig.getBoolean("hideAllChatsTab", false)));
         items.add(UItem.asShadow(LuminaLocale.getString(R.string.LuminaHideAllChatsTabInfo)));
@@ -141,11 +106,77 @@ public class LuminaChatListActivity extends BaseFragment {
         items.add(UItem.asSwitch(ID_FOLDERS_BOTTOM, LuminaLocale.getString(R.string.LuminaFoldersAtBottom))
                 .setChecked(LuminaConfig.foldersAtBottom));
         items.add(UItem.asShadow(LuminaLocale.getString(R.string.LuminaFoldersAtBottomInfo)));
+
+        // Stories
+        items.add(UItem.asHeader(LuminaLocale.getString(R.string.LuminaStoriesHeader)));
+        items.add(UItem.asSwitch(ID_HIDE_STORIES, LuminaLocale.getString(R.string.LuminaHideStories))
+                .setChecked(LuminaConfig.hideStories));
+        items.add(UItem.asSwitch(ID_STORIES_OFF, LuminaLocale.getString(R.string.LuminaStoriesFullyOff))
+                .setChecked(LuminaConfig.isStoriesFullyOff()));
+        items.add(UItem.asShadow(LuminaLocale.getString(R.string.LuminaStoriesFullyOffInfo)));
+        if (LuminaConfig.isStoriesFullyOff()) {
+            items.add(UItem.asSwitch(ID_STORIES_POST, LuminaLocale.getString(R.string.LuminaStoriesHidePostEntry))
+                    .setChecked(LuminaConfig.storiesHidePostEntry));
+            items.add(UItem.asShadow(LuminaLocale.getString(R.string.LuminaStoriesHidePostEntryInfo)));
+        }
+
+        // Rows & badges
+        items.add(UItem.asHeader(LuminaLocale.getString(R.string.LuminaChatListRowsBadgesHeader)));
+        items.add(UItem.asSwitch(ID_COMPACT, LuminaLocale.getString(R.string.LuminaCompactChatList))
+                .setChecked(LuminaConfig.getBoolean("compactChatList", false)));
+        items.add(UItem.asShadow(LuminaLocale.getString(R.string.LuminaCompactChatListInfo)));
+        items.add(UItem.asSwitch(ID_HIDE_MUTE, LuminaLocale.getString(R.string.LuminaHideMuteIcon))
+                .setChecked(LuminaConfig.getBoolean("hideMuteIcon", false)));
+        items.add(UItem.asShadow(LuminaLocale.getString(R.string.LuminaHideMuteIconInfo)));
+        items.add(UItem.asSwitch(ID_SHOW_COUNT, LuminaLocale.getString(R.string.LuminaShowMutedCount))
+                .setChecked(LuminaConfig.getBoolean("showMutedCount", false)));
+        items.add(UItem.asShadow(LuminaLocale.getString(R.string.LuminaShowMutedCountInfo)));
+        items.add(UItem.asSwitch(ID_ONLINE_DOT, LuminaLocale.getString(R.string.LuminaChatListOnlineDot))
+                .setChecked(LuminaConfig.getBoolean("chatListOnlineDot", true)));
+        items.add(UItem.asShadow(LuminaLocale.getString(R.string.LuminaChatListOnlineDotInfo)));
+        items.add(UItem.asSwitch(ID_RECENCY_DOT, LuminaLocale.getString(R.string.LuminaChatListRecencyDot))
+                .setChecked(LuminaConfig.getBoolean("chatListRecencyDot", false)));
+        items.add(UItem.asShadow(LuminaLocale.getString(R.string.LuminaChatListRecencyDotInfo)));
+        items.add(UItem.asSwitch(ID_UNREAD_DIGEST, LuminaLocale.getString(R.string.LuminaDigestTitle))
+                .setChecked(LuminaConfig.getBoolean("unreadDigest", true)));
+        items.add(UItem.asShadow(LuminaLocale.getString(R.string.LuminaDigestInfo)));
+
+        // Message preview
+        items.add(UItem.asHeader(LuminaLocale.getString(R.string.LuminaChatListPreviewLinesHeader)));
+        int previewLines = LuminaConfig.chatListPreviewLines;
+        items.add(UItem.asRadio(ID_PREVIEW_AUTO, LuminaLocale.getString(R.string.LuminaChatListPreviewLinesAuto)).setChecked(previewLines == 0));
+        items.add(UItem.asRadio(ID_PREVIEW_1, LuminaLocale.getString(R.string.LuminaChatListPreviewLines1)).setChecked(previewLines == 1));
+        items.add(UItem.asRadio(ID_PREVIEW_2, LuminaLocale.getString(R.string.LuminaChatListPreviewLines2)).setChecked(previewLines == 2));
+        items.add(UItem.asRadio(ID_PREVIEW_3, LuminaLocale.getString(R.string.LuminaChatListPreviewLines3)).setChecked(previewLines == 3));
+        items.add(UItem.asShadow(LuminaLocale.getString(R.string.LuminaChatListPreviewLinesInfo)));
+
+        // Swipe
+        items.add(UItem.asHeader(LuminaLocale.getString(R.string.LuminaChatListSwipeHeader)));
+        items.add(UItem.asSwitch(ID_DISABLE_SWIPE, LuminaLocale.getString(R.string.LuminaChatListDisableSwipe))
+                .setChecked(LuminaConfig.getBoolean("disableChatListSwipe", false)));
+        items.add(UItem.asShadow(LuminaLocale.getString(R.string.LuminaChatListDisableSwipeInfo)));
+        items.add(UItem.asSwitch(ID_HIDE_DELETE_SWIPE, LuminaLocale.getString(R.string.LuminaChatListHideDeleteSwipe))
+                .setChecked(LuminaConfig.getBoolean("hideDeleteSwipe", false)));
+        items.add(UItem.asShadow(LuminaLocale.getString(R.string.LuminaChatListHideDeleteSwipeInfo)));
     }
 
     private void onClick(UItem item, View view, int position, float x, float y) {
         boolean storiesChanged = false;
         switch (item.id) {
+            case ID_HIDE_TABS:
+                LuminaConfig.toggleHideTabs();
+                // Live-refresh: DialogsActivity re-runs updateFilterTabs() on dialogFiltersUpdated.
+                if (getNotificationCenter() != null) {
+                    getNotificationCenter().postNotificationName(NotificationCenter.dialogFiltersUpdated);
+                }
+                break;
+            case ID_HIDE_STORIES:
+                LuminaConfig.toggleHideStories();
+                storiesChanged = true;
+                break;
+            case ID_UNREAD_DIGEST:
+                LuminaConfig.putBoolean("unreadDigest", !LuminaConfig.getBoolean("unreadDigest", true));
+                break;
             case ID_COMPACT:
                 LuminaConfig.putBoolean("compactChatList", !LuminaConfig.getBoolean("compactChatList", false));
                 break;

@@ -10,7 +10,6 @@ import org.telegram.messenger.LuminaBackgroundGuard;
 import org.telegram.messenger.LocaleController;
 import org.telegram.messenger.LuminaConfig;
 import org.telegram.messenger.LuminaLocale;
-import org.telegram.messenger.NotificationCenter;
 import org.telegram.messenger.R;
 import org.telegram.messenger.browser.Browser;
 import org.telegram.ui.ActionBar.ActionBar;
@@ -65,53 +64,54 @@ public class LuminaGramSettingsActivity extends BaseFragment {
             items.add(UItem.asButton(ID_BACKGROUND_GUARD, LuminaLocale.getString(R.string.LuminaBackgroundGuardAction)));
             items.add(UItem.asShadow(LuminaLocale.getString(R.string.LuminaBackgroundGuardInfo)));
         }
-        items.add(UItem.asHeader(LuminaLocale.getString(R.string.LuminaGramChatList)));
-        items.add(UItem.asSwitch(1, LuminaLocale.getString(R.string.LuminaHideTabs)).setChecked(LuminaConfig.hideTabs));
-        items.add(UItem.asSwitch(2, LuminaLocale.getString(R.string.LuminaHideStories)).setChecked(LuminaConfig.hideStories));
-        items.add(UItem.asShadow(null));
-        items.add(UItem.asButton(10, LuminaLocale.getString(R.string.LuminaPrivacyTitle)));
-        items.add(UItem.asButton(11, LuminaLocale.getString(R.string.LuminaChatSettings)));
+        // Five titled groups instead of one long list. The chat-list toggles (hide tabs /
+        // hide stories bar) now live on the Chat list page, the do-not-translate list on
+        // the Translation page, and the old Interface page was split up between Chats,
+        // Chat list, Appearance and Privacy.
+
+        // ---- Translation & voice ----
+        items.add(UItem.asHeader(LuminaLocale.getString(R.string.LuminaHubTranslateVoiceHeader)));
         items.add(UItem.asButton(12, LuminaLocale.getString(R.string.LuminaTranslateTitle)));
-        items.add(UItem.asButton(28, LuminaLocale.getString(R.string.LuminaGlossaryManage)));
+        items.add(UItem.asButton(25, LuminaLocale.getString(R.string.LuminaVoiceToTextTitle)));
+        items.add(UItem.asShadow(null));
+
+        // ---- Privacy & security ----
+        items.add(UItem.asHeader(LuminaLocale.getString(R.string.LuminaHubPrivacySecurityHeader)));
+        items.add(UItem.asButton(10, LuminaLocale.getString(R.string.LuminaPrivacyTitle)));
         items.add(UItem.asButton(13, LuminaLocale.getString(R.string.LuminaSecurityTitle)));
         items.add(UItem.asButton(27, LuminaLocale.getString(R.string.LuminaSecCheckupTitle)));
-        items.add(UItem.asButton(14, LuminaLocale.getString(R.string.LuminaAppearanceTitle)));
-        items.add(UItem.asButton(15, LuminaLocale.getString(R.string.LuminaQuickRepliesTitle)));
-        items.add(UItem.asButton(16, LuminaLocale.getString(R.string.LuminaBookmarksTitle)));
+        items.add(UItem.asButton(19, LuminaLocale.getString(R.string.LuminaDisguiseTitle)));
+        items.add(UItem.asShadow(null));
+
+        // ---- Chats & appearance ----
+        items.add(UItem.asHeader(LuminaLocale.getString(R.string.LuminaHubChatsAppearanceHeader)));
+        items.add(UItem.asButton(11, LuminaLocale.getString(R.string.LuminaChatSettings)));
         items.add(UItem.asButton(17, LuminaLocale.getString(R.string.LuminaGramChatList)));
         items.add(UItem.asButton(18, LuminaLocale.getString(R.string.LuminaMediaTitle)));
-        items.add(UItem.asButton(19, LuminaLocale.getString(R.string.LuminaDisguiseTitle)));
-        items.add(UItem.asButton(21, LuminaLocale.getString(R.string.LuminaInterfaceTitle)));
-        items.add(UItem.asButton(22, LuminaLocale.getString(R.string.LuminaReplacerTitle)));
-        items.add(UItem.asButton(23, LuminaLocale.getString(R.string.LuminaBackupTitle)));
-        items.add(UItem.asButton(24, LuminaLocale.getString(R.string.LuminaProfileCardTitle)));
-        items.add(UItem.asButton(25, LuminaLocale.getString(R.string.LuminaVoiceToTextTitle)));
-        items.add(UItem.asButton(26, LuminaLocale.getString(R.string.LuminaChangelogTitle)));
+        items.add(UItem.asButton(14, LuminaLocale.getString(R.string.LuminaAppearanceTitle)));
         items.add(UItem.asShadow(null));
+
+        // ---- Tools ----
+        items.add(UItem.asHeader(LuminaLocale.getString(R.string.LuminaHubToolsHeader)));
+        items.add(UItem.asButton(16, LuminaLocale.getString(R.string.LuminaBookmarksTitle)));
+        items.add(UItem.asButton(15, LuminaLocale.getString(R.string.LuminaQuickRepliesTitle)));
+        items.add(UItem.asButton(22, LuminaLocale.getString(R.string.LuminaReplacerTitle)));
+        items.add(UItem.asButton(24, LuminaLocale.getString(R.string.LuminaProfileCardTitle)));
+        items.add(UItem.asButton(23, LuminaLocale.getString(R.string.LuminaBackupTitle)));
+        items.add(UItem.asShadow(null));
+
+        // ---- Updates ----
+        items.add(UItem.asHeader(LuminaLocale.getString(R.string.LuminaHubUpdatesHeader)));
+        items.add(UItem.asButton(26, LuminaLocale.getString(R.string.LuminaChangelogTitle)));
+        items.add(UItem.asButton(20, LuminaLocale.getString(R.string.LuminaCheckUpdate)));
         items.add(UItem.asSwitch(30, LuminaLocale.getString(R.string.LuminaBetaChannel)).setChecked(LuminaConfig.betaChannel));
         items.add(UItem.asShadow(LuminaLocale.getString(R.string.LuminaBetaChannelInfo)));
-        items.add(UItem.asButton(20, LuminaLocale.getString(R.string.LuminaCheckUpdate)));
-        items.add(UItem.asShadow(null));
     }
 
     private void onClick(UItem item, View view, int position, float x, float y) {
         switch (item.id) {
             case ID_BACKGROUND_GUARD:
                 showBackgroundGuardDialog();
-                break;
-            case 1:
-                LuminaConfig.toggleHideTabs();
-                // Live-refresh: DialogsActivity re-runs updateFilterTabs() on dialogFiltersUpdated.
-                if (getNotificationCenter() != null) {
-                    getNotificationCenter().postNotificationName(NotificationCenter.dialogFiltersUpdated);
-                }
-                break;
-            case 2:
-                LuminaConfig.toggleHideStories();
-                // Live-refresh: DialogsActivity re-runs updateStoriesVisibility() on storiesUpdated.
-                if (getNotificationCenter() != null) {
-                    getNotificationCenter().postNotificationName(NotificationCenter.storiesUpdated);
-                }
                 break;
             case 10:
                 presentFragment(new LuminaPrivacyActivity());
@@ -121,9 +121,6 @@ public class LuminaGramSettingsActivity extends BaseFragment {
                 break;
             case 12:
                 presentFragment(new LuminaTranslateActivity());
-                break;
-            case 28:
-                presentFragment(new LuminaGlossaryActivity());
                 break;
             case 13:
                 presentFragment(new LuminaSecurityActivity());
@@ -148,9 +145,6 @@ public class LuminaGramSettingsActivity extends BaseFragment {
                 break;
             case 19:
                 presentFragment(new LuminaDisguiseActivity());
-                break;
-            case 21:
-                presentFragment(new LuminaInterfaceActivity());
                 break;
             case 22:
                 presentFragment(new LuminaReplacerActivity());
@@ -249,9 +243,10 @@ public class LuminaGramSettingsActivity extends BaseFragment {
         builder.setTitle(LuminaLocale.getString(R.string.LuminaOnboardingTitle));
         builder.setMessage(LuminaLocale.getString(R.string.LuminaOnboardingMessage));
         builder.setPositiveButton(LuminaLocale.getString(R.string.LuminaOnboardingGotIt), null);
-        // Deep-link into the Privacy & Stealth page (reuses its existing localized title).
-        builder.setNeutralButton(LuminaLocale.getString(R.string.LuminaPrivacyTitle),
-                (dialog, which) -> presentFragment(new LuminaPrivacyActivity()));
+        // Deep-link into the Security page (reuses its existing localized title): the
+        // link safety check and crypto paste guard the card describes live there.
+        builder.setNeutralButton(LuminaLocale.getString(R.string.LuminaSecurityTitle),
+                (dialog, which) -> presentFragment(new LuminaSecurityActivity()));
         // Persist the once-per-install gate only when the card actually appeared.
         if (showDialog(builder.create()) != null) {
             LuminaConfig.putBoolean("onboardingShown", true);

@@ -7,6 +7,7 @@ import android.widget.FrameLayout;
 import org.telegram.messenger.LocaleController;
 import org.telegram.messenger.LuminaConfig;
 import org.telegram.messenger.LuminaLocale;
+import org.telegram.messenger.NotificationCenter;
 import org.telegram.messenger.R;
 import org.telegram.ui.ActionBar.ActionBar;
 import org.telegram.ui.ActionBar.BaseFragment;
@@ -22,14 +23,20 @@ import java.util.ArrayList;
 /**
  * LuminaMediaActivity — media &amp; download preferences.
  *
- * Three independent toggles, each persisted through
- * {@link LuminaConfig#getBoolean}/{@link LuminaConfig#putBoolean} (all default false):
+ * Three groups: downloads &amp; transfers (keepOriginalFilename, saveMediaFolder,
+ * transferBoost), sending media (outgoingPhotoQuality slider, sendLargePhotos,
+ * sendAsFileDefault, attachDragReorder) and playback (autoPauseBgVideo,
+ * unlockAudioSpeed, swipeVideoToPip). sendAsFileDefault used to live on the Chats
+ * page; its key, default and refresh are unchanged.
+ *
+ * Boolean prefs are persisted through
+ * {@link LuminaConfig#getBoolean}/{@link LuminaConfig#putBoolean}, e.g.:
  *   keepOriginalFilename — save downloads under the sender's original filename.
  *   autoPauseBgVideo     — pause the playing video when the app is backgrounded.
  *   unlockAudioSpeed     — show the speed control for music / long audio.
  *
  * This page only renders the switches and persists their keys. The
- * keepOriginalFilename behaviour lives in FileLoader; the other two are
+ * keepOriginalFilename behaviour lives in FileLoader; the others are
  * wired up by their own hooks that read the same keys.
  */
 public class LuminaMediaActivity extends BaseFragment {
@@ -42,12 +49,14 @@ public class LuminaMediaActivity extends BaseFragment {
     private static final int ID_SEND_LARGE_PHOTOS = 6;
     private static final int ID_SWIPE_VIDEO_PIP = 7;
     private static final int ID_TRANSFER_BOOST = 8;
+    private static final int ID_SEND_AS_FILE = 9;
 
     private static final String KEY_KEEP_ORIGINAL_FILENAME = "keepOriginalFilename";
     private static final String KEY_AUTO_PAUSE_BG_VIDEO = "autoPauseBgVideo";
     private static final String KEY_UNLOCK_AUDIO_SPEED = "unlockAudioSpeed";
     private static final String KEY_SAVE_MEDIA_FOLDER = "saveMediaFolder";
     private static final String KEY_ATTACH_DRAG_REORDER = "attachDragReorder";
+    private static final String KEY_SEND_AS_FILE = "sendAsFileDefault";
 
     private UniversalRecyclerView listView;
 
@@ -78,31 +87,25 @@ public class LuminaMediaActivity extends BaseFragment {
     }
 
     private void fillItems(ArrayList<UItem> items, UniversalAdapter adapter) {
-        items.add(UItem.asHeader(LuminaLocale.getString(R.string.LuminaMediaHeader)));
+        // --- Downloads & transfers ---
+        items.add(UItem.asHeader(LuminaLocale.getString(R.string.LuminaMediaDownloadsTransfersHeader)));
 
         items.add(UItem.asSwitch(ID_KEEP_ORIGINAL_FILENAME, LuminaLocale.getString(R.string.LuminaMediaKeepOriginalFilename))
                 .setChecked(LuminaConfig.getBoolean(KEY_KEEP_ORIGINAL_FILENAME, false)));
         items.add(UItem.asShadow(LuminaLocale.getString(R.string.LuminaMediaKeepOriginalFilenameInfo)));
-
-        items.add(UItem.asSwitch(ID_AUTO_PAUSE_BG_VIDEO, LuminaLocale.getString(R.string.LuminaMediaAutoPauseBgVideo))
-                .setChecked(LuminaConfig.getBoolean(KEY_AUTO_PAUSE_BG_VIDEO, false)));
-        items.add(UItem.asShadow(LuminaLocale.getString(R.string.LuminaMediaAutoPauseBgVideoInfo)));
-
-        items.add(UItem.asSwitch(ID_UNLOCK_AUDIO_SPEED, LuminaLocale.getString(R.string.LuminaMediaUnlockAudioSpeed))
-                .setChecked(LuminaConfig.getBoolean(KEY_UNLOCK_AUDIO_SPEED, false)));
-        items.add(UItem.asShadow(LuminaLocale.getString(R.string.LuminaMediaUnlockAudioSpeedInfo)));
-
-        items.add(UItem.asSwitch(ID_ATTACH_DRAG_REORDER, LuminaLocale.getString(R.string.LuminaMediaDragReorder))
-                .setChecked(LuminaConfig.getBoolean(KEY_ATTACH_DRAG_REORDER, true)));
-        items.add(UItem.asShadow(LuminaLocale.getString(R.string.LuminaMediaDragReorderInfo)));
 
         // Show the album the saver will actually use (default included), not the raw pref.
         items.add(UItem.asButton(ID_SAVE_MEDIA_FOLDER, LuminaLocale.getString(R.string.LuminaMediaSaveFolder),
                 LuminaConfig.galleryAlbumName()));
         items.add(UItem.asShadow(LuminaLocale.getString(R.string.LuminaMediaSaveFolderInfo)));
 
-        // --- Outgoing photos (Batch 8 #20) ---
-        items.add(UItem.asHeader(LuminaLocale.getString(R.string.LuminaMediaPhotoHeader)));
+        // File transfers (feature #21: small-file upload parts + downloads outside upstream's byte budget)
+        items.add(UItem.asSwitch(ID_TRANSFER_BOOST, LuminaLocale.getString(R.string.LuminaMediaTransferBoost))
+                .setChecked(LuminaConfig.transferBoost));
+        items.add(UItem.asShadow(LuminaLocale.getString(R.string.LuminaMediaTransferBoostInfo)));
+
+        // --- Sending media (outgoing photos, Batch 8 #20) ---
+        items.add(UItem.asHeader(LuminaLocale.getString(R.string.LuminaMediaSendingHeader)));
         final int[] qualityValues = {60, 70, 80, 90, 100};
         final String[] qualityChoices = {"60%", "70%", "80%", "90%", "100%"};
         int qIndex = 2; // 80 = stock default
@@ -124,17 +127,28 @@ public class LuminaMediaActivity extends BaseFragment {
                 .setChecked(LuminaConfig.sendLargePhotos));
         items.add(UItem.asShadow(LuminaLocale.getString(R.string.LuminaMediaSendLargePhotosInfo)));
 
-        // --- Video (Batch 8 #19) ---
-        items.add(UItem.asHeader(LuminaLocale.getString(R.string.LuminaMediaVideoHeader)));
+        items.add(UItem.asSwitch(ID_SEND_AS_FILE, LuminaLocale.getString(R.string.LuminaSendAsFileDefault))
+                .setChecked(LuminaConfig.getBoolean(KEY_SEND_AS_FILE, false)));
+        items.add(UItem.asShadow(LuminaLocale.getString(R.string.LuminaSendAsFileDefaultInfo)));
+
+        items.add(UItem.asSwitch(ID_ATTACH_DRAG_REORDER, LuminaLocale.getString(R.string.LuminaMediaDragReorder))
+                .setChecked(LuminaConfig.getBoolean(KEY_ATTACH_DRAG_REORDER, true)));
+        items.add(UItem.asShadow(LuminaLocale.getString(R.string.LuminaMediaDragReorderInfo)));
+
+        // --- Playback (video: Batch 8 #19) ---
+        items.add(UItem.asHeader(LuminaLocale.getString(R.string.LuminaMediaPlaybackHeader)));
+
+        items.add(UItem.asSwitch(ID_AUTO_PAUSE_BG_VIDEO, LuminaLocale.getString(R.string.LuminaMediaAutoPauseBgVideo))
+                .setChecked(LuminaConfig.getBoolean(KEY_AUTO_PAUSE_BG_VIDEO, false)));
+        items.add(UItem.asShadow(LuminaLocale.getString(R.string.LuminaMediaAutoPauseBgVideoInfo)));
+
+        items.add(UItem.asSwitch(ID_UNLOCK_AUDIO_SPEED, LuminaLocale.getString(R.string.LuminaMediaUnlockAudioSpeed))
+                .setChecked(LuminaConfig.getBoolean(KEY_UNLOCK_AUDIO_SPEED, false)));
+        items.add(UItem.asShadow(LuminaLocale.getString(R.string.LuminaMediaUnlockAudioSpeedInfo)));
+
         items.add(UItem.asSwitch(ID_SWIPE_VIDEO_PIP, LuminaLocale.getString(R.string.LuminaMediaSwipeVideoPip))
                 .setChecked(LuminaConfig.swipeVideoToPip));
         items.add(UItem.asShadow(LuminaLocale.getString(R.string.LuminaMediaSwipeVideoPipInfo)));
-
-        // --- File transfers (feature #21: small-file upload parts + downloads outside upstream's byte budget) ---
-        items.add(UItem.asHeader(LuminaLocale.getString(R.string.LuminaMediaTransferHeader)));
-        items.add(UItem.asSwitch(ID_TRANSFER_BOOST, LuminaLocale.getString(R.string.LuminaMediaTransferBoost))
-                .setChecked(LuminaConfig.transferBoost));
-        items.add(UItem.asShadow(LuminaLocale.getString(R.string.LuminaMediaTransferBoostInfo)));
     }
 
     private void onClick(UItem item, View view, int position, float x, float y) {
@@ -182,6 +196,15 @@ public class LuminaMediaActivity extends BaseFragment {
             if (listView != null && listView.adapter != null) {
                 listView.adapter.update(true);
             }
+            return;
+        }
+        if (item.id == ID_SEND_AS_FILE) {
+            // Moved here from the Chats page: same key / default, same refresh as before.
+            LuminaConfig.putBoolean(KEY_SEND_AS_FILE, !LuminaConfig.getBoolean(KEY_SEND_AS_FILE, false));
+            if (listView != null && listView.adapter != null) {
+                listView.adapter.update(true);
+            }
+            getNotificationCenter().postNotificationName(NotificationCenter.mainUserInfoChanged);
             return;
         }
         if (item.id == ID_TRANSFER_BOOST) {
