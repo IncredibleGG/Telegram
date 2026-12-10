@@ -3,6 +3,9 @@ package org.telegram.ui;
 import android.content.Context;
 import android.content.DialogInterface;
 import android.text.InputType;
+import android.text.SpannableStringBuilder;
+import android.text.Spanned;
+import android.text.style.ForegroundColorSpan;
 import android.util.TypedValue;
 import android.view.Gravity;
 import android.view.View;
@@ -42,7 +45,9 @@ import java.util.ArrayList;
  *     through a warning dialog that has to be confirmed; the switch itself only ever turns on
  *     the non-destructive "close the app" mode. The code must differ from the Telegram
  *     passcode and from the vault's secret code (checked in both code dialogs). PasscodeView,
- *     the vault password door and both decoys read it.
+ *     the vault password door and both decoys read it. While no local passcode is set the
+ *     section warns (footer + a prompt after turning it on / saving a code) and links to
+ *     Telegram's passcode setup; it never blocks a setting.
  *
  *  1. App disguise: a master switch ({@code disguiseEnabled}) plus selectable preset
  *     rows (Default / Calculator / Notes / Clock). Picking a preset stores
@@ -94,6 +99,7 @@ public class LuminaDisguiseActivity extends BaseFragment {
     private static final int ID_DURESS_MODE_EXIT = 22;
     private static final int ID_DURESS_SET_CODE = 23;
     private static final int ID_DURESS_MODE_LOGOUT_ALL = 24;
+    private static final int ID_DURESS_SET_PASSCODE = 25;
 
     private static final String KEY_DISGUISE_ENABLED = LuminaDisguiseController.KEY_ENABLED;
     private static final String KEY_DISGUISE_PRESET = LuminaDisguiseController.KEY_PRESET;
@@ -144,6 +150,16 @@ public class LuminaDisguiseActivity extends BaseFragment {
         frameLayout.addView(listView, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.MATCH_PARENT));
 
         return fragmentView;
+    }
+
+    @Override
+    public void onResume() {
+        super.onResume();
+        // Back from the passcode settings (or anywhere else): the duress section's passcode
+        // warning and its shortcut row follow the current passcode state.
+        if (listView != null && listView.adapter != null) {
+            listView.adapter.update(false);
+        }
     }
 
     private void fillItems(ArrayList<UItem> items, UniversalAdapter adapter) {
@@ -232,6 +248,12 @@ public class LuminaDisguiseActivity extends BaseFragment {
                     .setChecked(LuminaDuress.MODE_EXIT.equals(mode)));
             items.add(UItem.asButton(ID_DURESS_SET_CODE,
                     LuminaLocale.getString(R.string.LuminaDuressSetCode), duressCodeValueText()));
+            if (!isPasscodeSet()) {
+                // Shortcut to Telegram's own passcode setup; the footer says why it matters.
+                items.add(UItem.asButton(ID_DURESS_SET_PASSCODE,
+                        LuminaLocale.getString(R.string.LuminaDuressPasscodeRow),
+                        LuminaLocale.getString(R.string.LuminaDuressCodeNotSet)));
+            }
         }
         CharSequence info = LuminaLocale.getString(R.string.LuminaDuressInfo);
         if (LuminaDuress.isLogoutMode(mode)) {
@@ -244,7 +266,86 @@ public class LuminaDisguiseActivity extends BaseFragment {
             info = info + "\n\n" + LuminaLocale.getString(R.string.LuminaDuressCodeDialogTitle) + ": "
                     + LuminaLocale.getString(clashMessage(clash));
         }
-        items.add(UItem.asShadow(info));
+        items.add(UItem.asShadow(enabled ? withDuressWarning(info) : info));
+    }
+
+    /**
+     * Whether a local (Telegram) passcode is set: the passcode lock screen, where every duress
+     * mode works, only exists then. Same check as PasscodeActivity.determineOpenFragment.
+     * When unsure, answers true so no warning is shown.
+     */
+    private static boolean isPasscodeSet() {
+        try {
+            return SharedConfig.passcodeHash != null && SharedConfig.passcodeHash.length() > 0;
+        } catch (Throwable ignore) {
+            return true;
+        }
+    }
+
+    /**
+     * The "no local passcode" text that matches where the duress code can be typed right now.
+     * The passcode lock screen runs every mode but needs a local passcode. The vault (password
+     * door / decoys) needs none, but only runs the logout modes ({@link LuminaDuress#onVaultEntry})
+     * and only while it is armed with a secret code.
+     */
+    private static int passcodeNeededText() {
+        return LuminaDecoy.isConfigured() && LuminaDuress.isLogoutMode(LuminaDuress.getMode())
+                ? R.string.LuminaDuressPasscodeNeededVault
+                : R.string.LuminaDuressPasscodeNeeded;
+    }
+
+    /**
+     * Footer of the duress section while it is on: a red warning first when the code cannot
+     * work as expected, i.e. no local passcode is set, or the passcode is a 4-digit PIN (the
+     * lock screen submits after 4 digits) and the code is not 4 digits. Only informs; every
+     * setting stays as the user saved it.
+     */
+    private CharSequence withDuressWarning(CharSequence info) {
+        String warning = null;
+        if (!isPasscodeSet()) {
+            warning = LuminaLocale.getString(passcodeNeededText());
+        } else {
+            final String code = LuminaDuress.getCode();
+            if (SharedConfig.passcodeType == SharedConfig.PASSCODE_TYPE_PIN
+                    && code.length() > 0 && !code.matches("\\d{4}")) {
+                warning = LuminaLocale.getString(R.string.LuminaDuressCodePinHint);
+            }
+        }
+        if (warning == null) {
+            return info;
+        }
+        SpannableStringBuilder text = new SpannableStringBuilder(warning);
+        text.setSpan(new ForegroundColorSpan(Theme.getColor(Theme.key_text_RedRegular)),
+                0, text.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+        text.append("\n\n").append(info);
+        return text;
+    }
+
+    /**
+     * A prompt, never a block (the setting is already saved): shown right after the duress code
+     * is turned on with a stored code, or a code is saved, while no local passcode is set. Says
+     * where the code works today and offers Telegram's own passcode setup.
+     */
+    private void maybeShowPasscodeNeededDialog() {
+        if (getParentActivity() == null || isPasscodeSet() || !LuminaDuress.isEnabled()
+                || LuminaDuress.getCode().length() == 0) {
+            return;
+        }
+        AlertDialog.Builder builder = new AlertDialog.Builder(getParentActivity());
+        builder.setTitle(LuminaLocale.getString(R.string.LuminaDuressPasscodeNeededTitle));
+        builder.setMessage(LuminaLocale.getString(passcodeNeededText()));
+        builder.setPositiveButton(LuminaLocale.getString(R.string.LuminaDuressPasscodeNeededSet),
+                (d, w) -> openPasscodeSettings());
+        builder.setNegativeButton(LuminaLocale.getString(R.string.LuminaDuressPasscodeNeededLater), null);
+        showDialog(builder.create());
+    }
+
+    /** Telegram's own flow: set up a passcode when there is none (ActionIntroActivity). */
+    private void openPasscodeSettings() {
+        try {
+            presentFragment(PasscodeActivity.determineOpenFragment());
+        } catch (Throwable ignore) {
+        }
     }
 
     private static int clashMessage(int clash) {
@@ -331,6 +432,8 @@ public class LuminaDisguiseActivity extends BaseFragment {
                 // Turning the switch on only ever selects the non-destructive "close the app"
                 // mode; a logout mode needs its own confirmed warning (confirmDuressLogoutMode).
                 // A stored code that clashes with the passcode / vault code is fixed first.
+                // With a code already stored and no local passcode, say where it works (a code
+                // saved later gets the same prompt from the code dialog).
                 if (LuminaDuress.isEnabled()) {
                     LuminaDuress.setMode(LuminaDuress.MODE_OFF);
                     update();
@@ -339,10 +442,15 @@ public class LuminaDisguiseActivity extends BaseFragment {
                         LuminaDuress.setMode(LuminaDuress.MODE_EXIT);
                     }
                     update();
+                    maybeShowPasscodeNeededDialog();
                 })) {
                     LuminaDuress.setMode(LuminaDuress.MODE_EXIT);
                     update();
+                    maybeShowPasscodeNeededDialog();
                 }
+                break;
+            case ID_DURESS_SET_PASSCODE:
+                openPasscodeSettings();
                 break;
             case ID_DURESS_MODE_LOGOUT_CURRENT:
                 confirmDuressLogoutMode(LuminaDuress.MODE_LOGOUT_CURRENT);
@@ -670,6 +778,9 @@ public class LuminaDisguiseActivity extends BaseFragment {
             if (afterSave != null) {
                 // After this dialog is gone: afterSave may open the next one.
                 AndroidUtilities.runOnUIThread(afterSave);
+            } else {
+                // No local passcode yet: say where the code works now (the code stays saved).
+                AndroidUtilities.runOnUIThread(this::maybeShowPasscodeNeededDialog);
             }
         });
         builder.setNegativeButton(LocaleController.getString(R.string.Cancel), null);

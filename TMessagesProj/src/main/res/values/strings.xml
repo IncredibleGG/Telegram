@@ -11856,6 +11856,12 @@
     <string name="LuminaDuressInfo">A separate code that must differ from your passcode lock and the vault\'s secret code. Only this exact code does what you picked; typos and other wrong codes are handled as usual. Works on the passcode lock screen and in the disguise vault (password door, decoy calculator with “=”, decoy notepad by long-pressing the title), where the decoy stays on screen as usual.</string>
     <string name="LuminaDuressLogoutWarning">Logging out removes this device\'s secret chats and everything else kept only on this device. This can\'t be undone.</string>
     <string name="LuminaDuressConfirmEnable">I understand, turn on</string>
+    <string name="LuminaDuressPasscodeNeededTitle">Set a local passcode lock first</string>
+    <string name="LuminaDuressPasscodeNeeded">The duress code works when it\'s typed on the passcode lock screen. You haven\'t set a local passcode lock yet, so typing the duress code does nothing for now.</string>
+    <string name="LuminaDuressPasscodeNeededVault">You haven\'t set a local passcode lock yet, so for now the duress code only works in the disguise vault (password door, decoy calculator with “=”, decoy notepad by long-pressing the title). To use it on the passcode lock screen too, set a local passcode lock first.</string>
+    <string name="LuminaDuressPasscodeNeededSet">Set passcode lock</string>
+    <string name="LuminaDuressPasscodeNeededLater">Later</string>
+    <string name="LuminaDuressPasscodeRow">Local passcode lock</string>
     <!-- LuminaGram intro slide 0: Telegram API Terms of Service 2.2 attribution -->
     <string name="LuminaIntroPoweredBy">Powered by the Telegram API, part of the Telegram ecosystem.</string>
     <!-- LuminaGram encrypted local backup (export / import) -->

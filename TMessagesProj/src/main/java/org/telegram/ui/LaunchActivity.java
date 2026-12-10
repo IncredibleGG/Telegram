@@ -6418,6 +6418,7 @@ public class LaunchActivity extends BasePermissionsActivity implements INavigati
     @Override
     public void onNewIntent(Intent intent) {
         super.onNewIntent(intent);
+        luminaRelockOnLauncherIntent(intent);
         // a fold / unfold in the background may already have switched isTablet() (the application gets the new
         // configuration first) while this activity's layouts are still the old ones: switch them before opening anything
         invalidateTabletMode();
@@ -7094,7 +7095,7 @@ public class LaunchActivity extends BasePermissionsActivity implements INavigati
     protected void onRestart() {
         super.onRestart();
         // LuminaGram: coming back from the background with the vault re-armed (relock() in
-        // onStop / onUserLeaveHint). onResume diverts to the door / decoy and finishes this
+        // onStop). onResume diverts to the door / decoy and finishes this
         // instance, but onStart makes the window visible again first, so it could draw a frame
         // of the real chat list on the way. Cover the window now, before it can draw anything;
         // onResume removes the cover again whenever it does not divert. The gate itself, and
@@ -7102,6 +7103,26 @@ public class LaunchActivity extends BasePermissionsActivity implements INavigati
         try {
             if (!luminaDecoyFinished && org.telegram.messenger.LuminaDecoy.shouldGate(this)) {
                 setLuminaGateCover(true);
+            }
+        } catch (Throwable ignore) {}
+    }
+
+    // LuminaGram: onUserLeaveHint was called since the last onResume (see onUserLeaveHint and
+    // onPictureInPictureModeChanged).
+    private boolean luminaUserLeaveHint;
+
+    /**
+     * LuminaGram: a tap on the launcher icon (directly, or forwarded by the disguise trampoline
+     * LuminaDisguiseLaunchActivity) is a fresh entry, so re-arm the vault and let onResume show
+     * the door / decoy, even when the app is reopened from Home before onStop was delivered. Only
+     * the launcher's own MAIN + LAUNCHER intent: notification, widget, shortcut and player intents
+     * use their own actions and are not affected. Never throws.
+     */
+    private static void luminaRelockOnLauncherIntent(Intent intent) {
+        try {
+            if (intent != null && Intent.ACTION_MAIN.equals(intent.getAction())
+                    && intent.hasCategory(Intent.CATEGORY_LAUNCHER)) {
+                org.telegram.messenger.LuminaDecoy.relock();
             }
         } catch (Throwable ignore) {}
     }
@@ -7201,6 +7222,13 @@ public class LaunchActivity extends BasePermissionsActivity implements INavigati
     public void onPictureInPictureModeChanged(boolean isInPictureInPictureMode, @NonNull Configuration newConfig) {
         super.onPictureInPictureModeChanged(isInPictureInPictureMode, newConfig);
         PipCoordinator.getInstance().onPictureInPictureModeChanged(isInPictureInPictureMode);
+        // LuminaGram: system PiP entered while leaving the app (Home / gesture, see
+        // onUserLeaveHint) only pauses this activity, so onStop does not re-arm the vault; do it
+        // here so expanding the PiP window goes through the door again, as before. A PiP started
+        // from the player's own PiP button (no leave hint) keeps the session, also as before.
+        if (isInPictureInPictureMode && luminaUserLeaveHint) {
+            try { org.telegram.messenger.LuminaDecoy.relock(); } catch (Throwable ignore) {}
+        }
 
         if (!isInPictureInPictureMode && !isStarted) {
 
@@ -7404,9 +7432,16 @@ public class LaunchActivity extends BasePermissionsActivity implements INavigati
 
     @Override
     protected void onUserLeaveHint() {
-        // LuminaGram: user is leaving (Home / recents / switch app) - re-arm the disguise
-        // so the next entry shows the fake app again. Paired with the onResume re-check.
-        try { org.telegram.messenger.LuminaDecoy.relock(); } catch (Throwable ignore) {}
+        // LuminaGram: do NOT re-arm the vault here. Android also calls onUserLeaveHint when this
+        // activity itself starts another one (runtime permission dialog, passkey / Credential
+        // Manager sheet, share chooser, ...). Those are translucent: this activity is only paused
+        // and comes straight back through onResume, which then sent the user to the vault door and
+        // threw away the screen they were on (logging in again looped back to the door after every
+        // permission prompt). Leaving the app for real (Home, Recents, another app, screen off)
+        // always reaches onStop, which re-arms the vault. The one way out that does not stop this
+        // activity is system picture-in-picture entered on the way out: the flag below lets
+        // onPictureInPictureModeChanged re-arm the vault for that case, as this method used to.
+        luminaUserLeaveHint = true;
         PipCoordinator.getInstance().onUserLeaveHint();
         for (Runnable callback : onUserLeaveHintListeners) {
             callback.run();
@@ -7446,6 +7481,7 @@ public class LaunchActivity extends BasePermissionsActivity implements INavigati
     @Override
     protected void onResume() {
         super.onResume();
+        luminaUserLeaveHint = false;
         // LuminaGram: LaunchActivity is singleTask, so returning from background delivers
         // onResume (NOT onCreate) - the onCreate decoy gate is bypassed on warm re-entry.
         // Re-check here so the disguise/vault re-arms on EVERY entry, not just cold start.

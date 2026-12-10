@@ -29,7 +29,9 @@ public final class LuminaDecoy {
 
     /**
      * Re-arm the gate so the next foreground entry shows the decoy again. Called when the
-     * app is backgrounded (LaunchActivity onStop / onUserLeaveHint). Cheap and never throws.
+     * app is backgrounded (LaunchActivity onStop, or system PiP entered on the way out) and on
+     * a launcher-icon intent; NOT from onUserLeaveHint, which also fires for the app's own
+     * permission dialogs and system sheets. Cheap and never throws.
      */
     public static void relock() {
         unlocked = false;
