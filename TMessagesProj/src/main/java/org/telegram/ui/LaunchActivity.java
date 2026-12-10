@@ -7107,8 +7107,8 @@ public class LaunchActivity extends BasePermissionsActivity implements INavigati
         } catch (Throwable ignore) {}
     }
 
-    // LuminaGram: onUserLeaveHint was called since the last onResume (see onUserLeaveHint and
-    // onPictureInPictureModeChanged).
+    // LuminaGram: onUserLeaveHint was called since the last onResume (see onUserLeaveHint,
+    // onPictureInPictureModeChanged and luminaRelockOnLauncherIntent).
     private boolean luminaUserLeaveHint;
 
     /**
@@ -7117,11 +7117,18 @@ public class LaunchActivity extends BasePermissionsActivity implements INavigati
      * the door / decoy, even when the app is reopened from Home before onStop was delivered. Only
      * the launcher's own MAIN + LAUNCHER intent: notification, widget, shortcut and player intents
      * use their own actions and are not affected. Never throws.
+     *
+     * Only when the user actually left: a leave hint since the last onResume (Home, or the
+     * disguise trampoline started on top of this activity), or this activity is stopped. A
+     * MAIN + LAUNCHER intent delivered while the user is inside the unlocked app (the self-updater
+     * notification's "open app" intent, LuminaUpdateService.openAppIntent) is not a launcher tap
+     * and must not throw the user out to the door.
      */
-    private static void luminaRelockOnLauncherIntent(Intent intent) {
+    private void luminaRelockOnLauncherIntent(Intent intent) {
         try {
             if (intent != null && Intent.ACTION_MAIN.equals(intent.getAction())
-                    && intent.hasCategory(Intent.CATEGORY_LAUNCHER)) {
+                    && intent.hasCategory(Intent.CATEGORY_LAUNCHER)
+                    && (luminaUserLeaveHint || !isStarted)) {
                 org.telegram.messenger.LuminaDecoy.relock();
             }
         } catch (Throwable ignore) {}
